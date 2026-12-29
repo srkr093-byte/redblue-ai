@@ -55,7 +55,7 @@ small{color:#93A7C4}
 <div style="display:flex;align-items:center;gap:9px;flex:1;min-width:0">
 <img id="aiLogo" src="redblue-logo.png" alt="RedBlue logo" style="width:44px;height:44px;border-radius:50%;flex:none;object-fit:cover">
 <b id="aiTitle" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><span>Red</span>Blue AI</b>
-<small style="background:#15803D;padding:2px 7px;border-radius:10px;flex:none">v3.4 EN</small></div>
+<small style="background:#15803D;padding:2px 7px;border-radius:10px;flex:none">v3.5 EN</small></div>
 <button class="alt" onclick="newChat()" title="New chat" style="flex:none">➕ New</button>
 <button id="mutebtn" onclick="toggleAutoSpeak()" title="Auto-speak on/off" style="flex:none">🔇 Muted</button></header>
 <div id="topsearch" style="display:flex;gap:8px;padding:10px 12px;background:#101B30;border-bottom:1px solid #1E2E4D">
@@ -484,7 +484,7 @@ fileshare:['Video / File Share',`<div class="card"><b>🎬 Share Video / File to
 <button onclick="setReminder()">Set Reminder</button>
 <p><small><b>Honest permission truth:</b> True background auto-posting / auto-reply to Facebook, Instagram, YouTube, Threads or X is NOT possible from this app without each platform's official API permission (app review + token). Unofficial automation can get the account banned. So sharing opens the app with video/file + caption ready and you tap Post. Notification permission is needed only for reminders.</small></p></div>`],
 selfupgrade:['Self-Upgrade',`<div class="card"><b>🔄 Self-Upgrade — AI Development</b>
-<p><small>Current version: <b>v3.4</b>. Give a development instruction by voice or text. Nara analyzes this app, lists the code changes and writes the updated code. <b>Nothing is applied without your approval</b> and the current working version is never overwritten.</small></p>
+<p><small>Current version: <b>v3.5</b>. Give a development instruction by voice or text. Nara analyzes this app, lists the code changes and writes the updated code. <b>Nothing is applied without your approval</b> and the current working version is never overwritten.</small></p>
 <textarea id="devDesc" rows="3" placeholder="Example: Add a new settings page / Improve your voice quality / Fix the current bug…" style="width:100%;padding:12px;border-radius:12px;border:1px solid #2A3D5E;background:#0B1220;color:#fff;font-size:16px"></textarea>
 <br><button onclick="devVoice()">🎤 Speak Instruction</button>
 <button onclick="devGenerate('plan')">🔍 Analyze & Plan</button>
@@ -519,7 +519,7 @@ selfupgrade:['Self-Upgrade',`<div class="card"><b>🔄 Self-Upgrade — AI Devel
 <div id="updateProgress"></div></div>
 <div class="card"><b>🕘 Version History</b><div id="devHistory"></div>
 <button class="alt" onclick="devClearHistory()">Clear History</button></div>`],
-about:['About',`<div class="card"><b>RedBlue AI</b><p>Version 3.4 (English UI)<br><small>Redblue's personal assistant, connected to Nara through your API key in this app. Instruct Nara coding in the Builder, share/post with one tap, male/female voice in Voice settings, and Self-Upgrade development with approval, backup and version history. The Muse limit does not apply; Nara's own limit does.</small></p></div>`]
+about:['About',`<div class="card"><b>RedBlue AI</b><p>Version 3.5 (English UI)<br><small>Redblue's personal assistant, connected to Nara through your API key in this app. Instruct Nara coding in the Builder, share/post with one tap, male/female voice in Voice settings, and Self-Upgrade development with approval, backup and version history. The Muse limit does not apply; Nara's own limit does.</small></p></div>`]
 };
 function showPanel(name){closeDrawer();const [t,html]=PANELS[name];document.getElementById('ptitle').textContent=t;document.getElementById('pbody').innerHTML=html;document.getElementById('panel').style.display='flex';
  const ni=document.getElementById('aiNameInp');if(ni)ni.value=aiName();const ks=document.getElementById('ks2');if(ks)ks.textContent=Android.hasKey()?'Key saved ✓':'No key saved ✗';
@@ -674,7 +674,7 @@ window.onBuilderReply=function(text){
 let pendingDev=null, devVoiceCapture=false;
 function devHist(){try{return JSON.parse(localStorage.getItem('devHistory')||'[]')}catch(e){return[]}}
 function devSaveHist(h){try{localStorage.setItem('devHistory',JSON.stringify(h.slice(0,20)))}catch(e){}}
-function installedVer(){try{return Android.appVersion()}catch(e){return 'v3.4'}}
+function installedVer(){try{return Android.appVersion()}catch(e){return 'v3.5'}}
 function nextDevVersion(){const m=String(installedVer()).match(/(\d+)\.(\d+)/);if(!m)return 'v3.5 (development — NOT installed)';return 'v'+m[1]+'.'+(parseInt(m[2],10)+1)+' (development — NOT installed)';}
 function devExample(t){const d=document.getElementById('devDesc');if(d)d.value=t;}
 function devVoice(){devVoiceCapture=true;add('ai','Speak your development instruction…');closePanel();
@@ -693,10 +693,17 @@ function renderDev(){
   box.innerHTML=h.length?h.map(x=>{const installed=x.status==='Installed & Verified';const label=installed?'Installed':'Development — NOT installed';return '<div class="card"><b>'+x.version+'</b> <span class="badge info">'+label+'</span> <span class="badge info">'+x.status+'</span><p><small>'+x.date+'</small><br>'+String(x.instruction).replace(/</g,'&lt;')+(installed?'':'<br><small>Installed version is still '+installedVer()+'. This entry is not installed until Android shows a new version.</small>')+'</p></div>'}).join('')
     :'<p><small>No development versions yet. Current stable: '+installedVer()+'.</small></p>';
 }
+function cleanInstruction(raw){
+  const t=String(raw||'').replace(/\s+/g,' ').trim();
+  const uiMarkers=['Self-Upgrade (AI Development)','AI Language Preferences','Settings Dashboard','Social Accounts','Video / File Share','Voice Assistant','Search web / news','RedBlueBulletin • Owner','Nara API Key'];
+  const hits=uiMarkers.filter(m=>t.includes(m)).length;
+  if(t.length>500||hits>=2)return '';
+  return t;
+}
 async function devGenerate(mode){
-  const desc=(document.getElementById('devDesc').value||'').trim();
+  const desc=cleanInstruction(document.getElementById('devDesc').value||'');
   const out=document.getElementById('devOut');
-  if(!desc){out.innerHTML='<p><small>Please write or speak a development instruction first.</small></p>';return;}
+  if(!desc){out.innerHTML='<p><small>❌ Instruction rejected: write only your own short instruction (for example: Make the Send button green). Screen/menu text is not accepted. Nothing was changed.</small></p>';return;}
   if(!Android.hasKey()){out.innerHTML='<p><small>Please add your Nara API key first.</small></p>';setKey();return;}
   const nextVer=nextDevVersion();
   pendingDev={instruction:desc,mode:mode,version:nextVer,date:new Date().toLocaleString(),status:'Pending Approval',result:'',files:null,fixTried:false};
@@ -737,6 +744,12 @@ function parseDevJson(text){
 }
 function devResult(text){
   const out=document.getElementById('devOut');if(!out||!pendingDev)return;
+  if(/^\s*(❌|⚠️|Error \d|Network error)/.test(String(text||''))||/service_unavailable/i.test(String(text||''))){
+    out.innerHTML='<p><small>❌ Nara is unavailable right now: '+String(text).replace(/</g,'&lt;').slice(0,300)+'<br>Stopped safely — no Approve button, no download, nothing was changed. Try again later.</small></p>';
+    add('ai','Self-upgrade stopped: Nara is unavailable. Nothing was changed and nothing was downloaded.');
+    try{localStorage.setItem('updateState',JSON.stringify({step:'failed',msg:'Nara unavailable; update stopped safely, nothing downloaded',at:new Date().toLocaleString()}));}catch(e){}
+    pendingDev=null;return;
+  }
   if(pendingDev.mode==='code'){
     let j;
     try{j=parseDevJson(text);}
@@ -765,7 +778,9 @@ function devResult(text){
   pre.style.cssText='white-space:pre-wrap;background:#0B1220;border:1px solid #22355A;border-radius:12px;padding:12px;font-size:13px;overflow-x:auto';
   pre.textContent=pendingDev.result;out.appendChild(pre);
   const row=document.createElement('div');row.className='speakrow';
-  const ap=document.createElement('button');ap.textContent='✅ Approve Changes';ap.onclick=()=>devApprove(true);
+  const ap=document.createElement('button');
+  if(pendingDev.mode==='code'&&pendingDev.files&&pendingDev.files.length){ap.textContent='✅ Approve Changes';ap.onclick=()=>devApprove(true);}
+  else{ap.textContent='⚡ Generate Code Changes';ap.onclick=()=>devGenerate('code');}
   const rj=document.createElement('button');rj.className='stop';rj.textContent='✖ Reject';rj.onclick=()=>devApprove(false);
   const cp=document.createElement('button');cp.className='copy';cp.textContent='📋 Copy';cp.onclick=()=>copyReply(pendingDev.result,cp);
   row.appendChild(ap);row.appendChild(rj);row.appendChild(cp);out.appendChild(row);
@@ -775,6 +790,10 @@ function devResult(text){
 }
 function devApprove(ok){
   const h=devHist();if(!h.length)return;
+  if(ok&&!(pendingDev&&pendingDev.mode==='code'&&pendingDev.files&&pendingDev.files.length)){
+    add('ai','❌ Approve blocked: no valid code files from Nara yet. Tap Generate Code Changes first. Nothing was downloaded.');
+    return;
+  }
   h[0].status=ok?'Approved — Development, NOT installed yet':'Rejected';
   devSaveHist(h);pendingDev=h[0];renderDev();
   if(ok){add('ai','Approved ✅ Automatic update started — backup, build package, cloud build, download and Android install screen will happen on their own. Watch the progress in Self-Upgrade and notifications. You only confirm Android\'s own installation screen.');
@@ -838,19 +857,13 @@ async function autoUpdateWorkflow(x){
     Android.githubCommitAndBuild(JSON.stringify(files),newName,newCode,'RedBlueAI self-upgrade v'+newName+': '+x.instruction.slice(0,80));
     return;
   }
-  const server=(localStorage.getItem('buildServerUrl')||'').trim();
-  const direct=(localStorage.getItem('apkDownloadUrl')||'').trim();
-  if(server){await cloudBuild(server,pkg,x);}
-  else if(direct){updStep('4/7 No cloud build server set; using your saved direct APK download URL.','ok');startApkDownload(direct,x);}
-  else{
-    updStep('4/7 Cloud build cannot start: no cloud build server URL and no APK download URL is configured in Self-Upgrade. Exact reason: compiling/signing an APK needs Android SDK/Gradle on a build server (computer/Android Studio, Muse, or your cloud builder) — the phone cannot compile it, and no server is connected yet.','fail');
-    updStep('Package is saved in Downloads (redblue-self-upgrade.txt) and ready to build. Once a build server URL or finished APK URL is saved in Self-Upgrade, the next approval runs build → download → Android install screen fully automatically. Nothing was installed, and installation is NOT claimed complete.','wait');
-    add('ai','Automatic update paused at cloud build: no build server/APK URL configured yet. Backup and package are saved automatically. Add the URL once in Self-Upgrade and future approvals are fully automatic.');
-  }
+  updStep('4/7 Stopped: no valid code files from Nara, so GitHub commit and build did not run. Download/install is blocked — the same-version APK will not be downloaded. Tap Generate Code Changes and approve only after a valid change list appears.','fail');
+  add('ai','❌ Update stopped safely: no valid code from Nara. Nothing was committed, built, or downloaded.');
 }
 window.onGithubBuild=function(status,msg){
   if(status==='progress'){updStep('4/7 '+msg,'wait');}
   else if(status==='success'){
+    if(!window._ghX){updStep('4/7 Download blocked: build success received without an approved update in this session.','fail');return;}
     updStep('4/7 '+msg,'ok');
     try{localStorage.removeItem('pendingDevFiles');}catch(e){}
     startApkDownload('https://github.com/srkr093-byte/redblue-ai/releases/latest/download/RedBlueAI.apk',window._ghX||pendingDev||{version:nextDevVersion()});
