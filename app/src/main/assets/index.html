@@ -2,6 +2,32 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>RedBlue AI</title>
+<script>
+(function(){
+  function rank(el){
+    var t=(el.textContent||'').toLowerCase();
+    if(t.indexOf('clear')>-1||t.indexOf('delete')>-1||t.indexOf('reset')>-1)return 9;
+    if(t.indexOf('history')>-1)return 1;
+    if(t.indexOf('project')>-1)return 2;
+    if(t.indexOf('setting')>-1)return 3;
+    if(t.indexOf('upgrade')>-1||t.indexOf('update')>-1)return 4;
+    if(t.indexOf('chat')>-1)return 0;
+    return 9;
+  }
+  function reorder(){
+    var d=document.getElementById('drawer');
+    if(!d)return false;
+    var mis=[].slice.call(d.querySelectorAll('.mi'));
+    if(mis.length<4)return false;
+    var p=mis[0].parentNode;
+    var anchor=mis[mis.length-1].nextSibling;
+    mis.sort(function(a,b){return rank(a)-rank(b);});
+    for(var i=0;i<mis.length;i++)p.insertBefore(mis[i],anchor);
+    return true;
+  }
+  var tries=0,t=setInterval(function(){tries++;if(reorder()||tries>60)clearInterval(t);},300);
+})();
+</script>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{margin:0;font-family:Roboto,system-ui,sans-serif;background:#0B1220;color:#E8EEF7;display:flex;flex-direction:column;height:100vh}
