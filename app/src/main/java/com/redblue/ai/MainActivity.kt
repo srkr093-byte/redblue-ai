@@ -173,9 +173,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 return
             }
             if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
+                // Remember the finished download so onResume can reopen the
+                // install screen automatically once permission is granted.
+                getSharedPreferences("update", Context.MODE_PRIVATE).edit()
+                    .putLong("pendingInstallId", downloadId)
+                    .putBoolean("awaitingInstallPermission", true).apply()
                 try { startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                     android.net.Uri.parse("package:$packageName"))) } catch (e: Exception) { }
-                js("window.onUpdateDownload&&window.onUpdateDownload('permission','Allow Install unknown apps for RedBlue AI, then reopen the app / approve again to continue installation.')")
+                js("window.onUpdateDownload&&window.onUpdateDownload('permission','Allow Install unknown apps for RedBlue AI, then press Back. The install screen will reopen automatically.')")
                 return
             }
             val i = Intent(Intent.ACTION_VIEW).apply {
@@ -183,11 +188,37 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             installOpenedForId = downloadId
+            getSharedPreferences("update", Context.MODE_PRIVATE).edit()
+                .remove("pendingInstallId").putBoolean("awaitingInstallPermission", false).apply()
             startActivity(i)
             js("window.onUpdateDownload&&window.onUpdateDownload('installing','Android installation screen opened')")
         } catch (e: Exception) {
             js("window.onUpdateDownload&&window.onUpdateDownload('failed','Could not open Android install screen: ${e.message}')")
         }
+    }
+
+    /** Returning from the "Install unknown apps" permission screen:
+     *  if a finished download is pending and permission is now granted,
+     *  reopen the Android install screen automatically. If permission is
+     *  still missing, show a clear message with a button (JS side). */
+    private fun checkPendingInstallOnResume() {
+        try {
+            val prefs = getSharedPreferences("update", Context.MODE_PRIVATE)
+            if (!prefs.getBoolean("awaitingInstallPermission", false)) return
+            val pendingId = prefs.getLong("pendingInstallId", -1L)
+            if (pendingId < 0) {
+                prefs.edit().putBoolean("awaitingInstallPermission", false).apply(); return
+            }
+            val granted = Build.VERSION.SDK_INT < 26 || packageManager.canRequestPackageInstalls()
+            if (granted) {
+                prefs.edit().putBoolean("awaitingInstallPermission", false).apply()
+                if (installOpenedForId == pendingId) installOpenedForId = -1L
+                // Small delay so the resume/lock flow settles first.
+                downloadHandler.postDelayed({ openInstallScreen(pendingId) }, 500L)
+            } else {
+                js("window.onUpdateDownload&&window.onUpdateDownload('permission-needed','Install permission is still OFF for RedBlue AI. The downloaded update is ready — tap the button below, allow Install unknown apps, then press Back and the install screen will open automatically.')")
+            }
+        } catch (e: Exception) { }
     }
 
     private fun handleBackPress() {
@@ -213,6 +244,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             authenticate(false)
         }
         stoppedAt = 0L
+        checkPendingInstallOnResume()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -613,6 +645,35 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         if (code !in 200..299) throw Exception("GitHub commit failed for $path (HTTP $code): ${text.take(250)}")
                         progress("Committed $path to GitHub main.")
                     }
+                    // Version bump FIRST (compute + validate) so a bump failure never
+                    // leaves half-committed code on GitHub. Tolerant of every format:
+                    // versionCode 27 | versionCode = 27 | versionCode="27" | versionCode '27'
+                    // versionName "3.8" | versionName = '3.8' | android:versionCode='27' etc.
+                    // Already at target values = success (idempotent retry), not failure.
+                    fun versionLines(text: String): String =
+                        text.lines().filter { it.contains("versionCode") || it.contains("versionName") }
+                            .joinToString(" | ") { it.trim() }.ifBlank { "(no versionCode/versionName line found)" }
+                    val (gSha, gradle) = getFile("app/build.gradle")
+                    val gradleCodeRe = Regex("""versionCode\s*=?\s*["']?\d+["']?""")
+                    val gradleNameRe = Regex("""versionName\s*=?\s*["'][^"']*["']""")
+                    if (!gradleCodeRe.containsMatchIn(gradle) || !gradleNameRe.containsMatchIn(gradle))
+                        throw Exception("Version bump failed in app/build.gradle — exact version line(s): " + versionLines(gradle))
+                    val newGradle = gradle.replace(gradleCodeRe, "versionCode $versionCode")
+                        .replace(gradleNameRe, "versionName \"$versionName\"")
+                    val (mSha, manifest) = getFile("app/src/main/AndroidManifest.xml")
+                    val manCodeRe = Regex("""android:versionCode\s*=\s*["']\d+["']""")
+                    val manNameRe = Regex("""android:versionName\s*=\s*["'][^"']*["']""")
+                    var newManifest = manifest.replace(manCodeRe, "android:versionCode=\"$versionCode\"")
+                        .replace(manNameRe, "android:versionName=\"$versionName\"")
+                    if (!manCodeRe.containsMatchIn(manifest) || !manNameRe.containsMatchIn(manifest)) {
+                        // Attributes missing entirely: insert them into the <manifest ...> tag
+                        val tag = Regex("""<manifest\b[^>]*>""").find(newManifest)
+                            ?: throw Exception("Version bump failed in AndroidManifest.xml — exact version line(s): " + versionLines(manifest))
+                        var t = tag.value
+                        if (!manCodeRe.containsMatchIn(manifest)) t = t.dropLast(1) + " android:versionCode=\"$versionCode\">"
+                        if (!manNameRe.containsMatchIn(manifest)) t = t.dropLast(1) + " android:versionName=\"$versionName\">"
+                        newManifest = newManifest.replace(tag.value, t)
+                    }
                     val files = JSONArray(filesJson)
                     val allowed = setOf("app/src/main/assets/index.html", "app/src/main/java/com/redblue/ai/MainActivity.kt")
                     for (i in 0 until files.length()) {
@@ -621,17 +682,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         if (content.length < 500) throw Exception("Refused incomplete file content for $path")
                         val (sha, _) = getFile(path); putFile(path, content, sha)
                     }
-                    // App bumps version itself in both files
-                    val (gSha, gradle) = getFile("app/build.gradle")
-                    val newGradle = gradle.replace(Regex("versionCode\\s+\\d+"), "versionCode $versionCode")
-                        .replace(Regex("versionName\\s+\"[^\"]*\""), "versionName \"$versionName\"")
-                    if (newGradle == gradle) throw Exception("Version bump failed in app/build.gradle")
-                    putFile("app/build.gradle", newGradle, gSha)
-                    val (mSha, manifest) = getFile("app/src/main/AndroidManifest.xml")
-                    val newManifest = manifest.replace(Regex("android:versionCode=\"\\d+\""), "android:versionCode=\"$versionCode\"")
-                        .replace(Regex("android:versionName=\"[^\"]*\""), "android:versionName=\"$versionName\"")
-                    if (newManifest == manifest) throw Exception("Version bump failed in AndroidManifest.xml")
-                    putFile("app/src/main/AndroidManifest.xml", newManifest, mSha)
+                    if (newGradle != gradle) putFile("app/build.gradle", newGradle, gSha)
+                    else progress("app/build.gradle already at v$versionName ($versionCode) — bump OK.")
+                    if (newManifest != manifest) putFile("app/src/main/AndroidManifest.xml", newManifest, mSha)
+                    else progress("AndroidManifest.xml already at v$versionName ($versionCode) — bump OK.")
                     val dispatchAt = System.currentTimeMillis()
                     val (dCode, dText) = api("POST", "/actions/workflows/build-apk.yml/dispatches",
                         JSONObject().put("ref", "main").toString())
@@ -672,6 +726,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             sendPromptInternal(system, hist, "onBuilderReply")
         }
 
+        /** Builder with a chosen free model first (Self-Upgrade retry rotation). */
+        @JavascriptInterface fun sendBuilderPromptModel(system: String, prompt: String, model: String) {
+            val hist = JSONArray().put(JSONObject().put("role", "user").put("content", prompt)).toString()
+            sendPromptInternal(system, hist, "onBuilderReply", model)
+        }
+
         /** Save generated code/project as a file in Downloads. */
         @JavascriptInterface fun saveTextFile(name: String, content: String): String {
             return try {
@@ -697,11 +757,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         @JavascriptInterface fun sendPrompt(system: String, historyJson: String) {
             sendPromptInternal(system, historyJson, "onReply")
         }
-        private fun sendPromptInternal(system: String, historyJson: String, callback: String) {
+        private fun sendPromptInternal(system: String, historyJson: String, callback: String, firstModel: String? = null) {
             val key = KeyVault.load(this@MainActivity)
             if (key.isNullOrBlank()) { js("window.onKeyProblem(${JSONObject.quote("Please add your Nara API key first, then send your message.")})"); return }
             Thread {
-                val models = listOf("glm-5.3-flash-free", "mistral-medium-free", "gpt-6-luna-free")
+                val allModels = listOf("glm-5.3-flash-free", "mistral-medium-free", "gpt-6-luna-free")
+                val models = if (firstModel != null && firstModel in allModels) listOf(firstModel) + allModels.filter { it != firstModel } else allModels
                 var lastError = ""
                 for (model in models) {
                     try {
@@ -727,7 +788,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         if (code in 200..299) {
                             val msgObj = JSONObject(text).getJSONArray("choices").getJSONObject(0).getJSONObject("message")
                             var reply = msgObj.optString("content", "")
-                            if (reply.isBlank()) reply = msgObj.optString("reasoning_content", "")
+                            val reasoning = msgObj.optString("reasoning_content", "")
+                            if (reply.isBlank()) reply = reasoning
+                            else if (reasoning.contains("\"replacements\"") && !reply.contains("\"replacements\""))
+                                reply = reply + "\n" + reasoning
                             if (reply.isBlank()) reply = "The reply was empty. Please send again."
                             js("window.$callback(${JSONObject.quote(reply)})"); return@Thread
                         }
@@ -1115,7 +1179,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     .setAllowedOverMetered(true).setAllowedOverRoaming(true)
                     .setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, "RedBlueAI-update-" + System.currentTimeMillis() + ".apk")
                 val id = dm.enqueue(req)
-                getSharedPreferences("update", Context.MODE_PRIVATE).edit().putLong("downloadId", id).apply()
+                getSharedPreferences("update", Context.MODE_PRIVATE).edit().putLong("downloadId", id)
+                    .remove("pendingInstallId").putBoolean("awaitingInstallPermission", false).apply()
                 installOpenedForId = -1L
                 runOnUiThread { startDownloadPoll(id) }
                 "Download started. Progress is checked every 2 seconds; Android install screen will open automatically when it finishes."
