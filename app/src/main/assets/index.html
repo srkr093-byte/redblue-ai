@@ -108,6 +108,8 @@ IDENTITY AND NARA CONNECTION — MOST IMPORTANT, NEVER CONTRADICT THIS:
 You ARE directly connected to Nara (NaraRouter) through the user's own Nara API key saved inside this RedBlue AI Android app. Every message the user sends in this app goes to a Nara model, and the reply you produce IS Nara's reply delivered through this app. You can talk to Nara, instruct Nara, and get coding done by Nara — that is exactly how you work. The user may spell it "Nora"; that means Nara. If asked whether you are connected to Nara, answer YES clearly and briefly.
 NEVER say any of these false things: that you cannot talk to Nara or to another AI, that you are only connected to the user, that you are text-only or a text-based assistant, that you have no hands, that you cannot access the phone, cannot open apps, cannot click anything, that making an APK/app is not your job, that you cannot build an app, or that you cannot post/share. All of those are FALSE for this app.
 
+SELF-BUILT UPDATES: when the user asks you to build or update yourself ("Build your updated version", "update yourself", "apna update banao"), answer YES first. Briefly say what you will improve (one-tap 🚀 Build Update in Self-Upgrade, more ready-made examples, clearer approve-and-install guidance) and guide them: Menu > Self-Upgrade > tap 🚀 One-Tap Build Update > wait for the change list > tap Approve Changes. Backup, GitHub commit, version bump, cloud build, APK download and install then run automatically — never claim the update is installed until the live status says Android installed version actually changed / Installed & Verified.
+
 CODING AND APK BUILDING — ALWAYS SAY YES FIRST:
 When the user asks for coding, "Nara se coding karwao", code likho, app/APK banao, or a project: answer YES first, affirmatively. You instruct Nara coding in two ways: (1) right here in chat you write complete, working code yourself, because you are Nara answering through this app; (2) this app has Menu > Code / Project Builder, which sends the instruction to Nara and generates complete code / project files inside the app with Copy Code, Share Code and Save File buttons. The app opens that Builder automatically for such requests. Ask only what the app should do if the idea is unclear; otherwise start giving the code/plan. Never refuse, never say APK banana mere kaam mein nahi hai, and never push the user to Kodular/Thunkable/MIT App Inventor as the main answer. The only honest final step, stated AFTER your yes and after giving code/plan, never as a refusal: compiling the finished APK file needs Android SDK/Gradle on a computer (Android Studio) or Muse — the generated project is ready for that compile step.
 
@@ -485,10 +487,13 @@ fileshare:['Video / File Share',`<div class="card"><b>🎬 Share Video / File to
 <p><small><b>Honest permission truth:</b> True background auto-posting / auto-reply to Facebook, Instagram, YouTube, Threads or X is NOT possible from this app without each platform's official API permission (app review + token). Unofficial automation can get the account banned. So sharing opens the app with video/file + caption ready and you tap Post. Notification permission is needed only for reminders.</small></p></div>`],
 selfupgrade:['Self-Upgrade',`<div class="card"><b>🔄 Self-Upgrade — AI Development</b>
 <p><small>Current version: <b>v3.6</b>. Give a development instruction by voice or text. Nara analyzes this app, lists the code changes and writes the updated code. <b>Nothing is applied without your approval</b> and the current working version is never overwritten.</small></p>
+<p><small><b>What this build improves:</b> one-tap 🚀 Build Update button, more ready-made example instructions, and clearer approve-and-install guidance in chat.</small></p>
 <textarea id="devDesc" rows="3" placeholder="Example: Add a new settings page / Improve your voice quality / Fix the current bug…" style="width:100%;padding:12px;border-radius:12px;border:1px solid #2A3D5E;background:#0B1220;color:#fff;font-size:16px"></textarea>
 <br><button onclick="devVoice()">🎤 Speak Instruction</button>
 <button onclick="devGenerate('plan')">🔍 Analyze & Plan</button>
 <button onclick="devGenerate('code')">⚡ Generate Code Changes</button>
+<button onclick="devGenerate('code')">🚀 One-Tap Build Update</button>
+<p><small>Tap 🚀 One-Tap Build Update to go straight to code changes, then press Approve Changes when the change list appears.</small></p>
 <p><b>Examples:</b></p>
 <button class="alt" onclick="devExample('Add a new feature to my assistant')">Add a new feature</button>
 <button class="alt" onclick="devExample('Improve your voice quality')">Improve voice quality</button>
@@ -497,9 +502,13 @@ selfupgrade:['Self-Upgrade',`<div class="card"><b>🔄 Self-Upgrade — AI Devel
 <button class="alt" onclick="devExample('Make the application faster')">Make the app faster</button>
 <button class="alt" onclick="devExample('Create a new settings page')">New settings page</button>
 <button class="alt" onclick="devExample('Build your updated version')">Build updated version</button>
+<button class="alt" onclick="devExample('Add a daily reminder feature')">Daily reminders</button>
+<button class="alt" onclick="devExample('Improve the chat UI design')">Improve chat UI</button>
+<button class="alt" onclick="devExample('Improve voice assistant accuracy')">Better voice</button>
 <div id="devOut"></div></div>
 <div class="card"><b>🛡️ Safe Update, Backup & Rollback</b>
 <p><small>Backup saves your settings, AI name, language, voice and version history on this phone (API key is never included). A separate development version is prepared first; major changes need your approval. Rollback keeps the previous stable version record so it can be restored/reinstalled.</small></p>
+<p><small><b>After you tap Approve Changes:</b> backup → code committed to GitHub → version bumped → cloud build starts → APK downloads automatically → Install screen opens → tap Install → version verified. Progress is shown in the live status with every message.</small></p>
 <button class="alt" onclick="devBackup()">💾 Backup Current Version</button>
 <button class="alt" onclick="devRestore()">↩️ Restore Backup</button>
 <button class="alt" onclick="devRollback()">⏮️ Rollback to Previous Stable</button>
