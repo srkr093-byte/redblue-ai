@@ -357,6 +357,41 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             return
         }
+        if (requestCode == 56 && resultCode == RESULT_OK) {
+            val uri = data?.data ?: return
+            Thread {
+                try {
+                    var name = "attachment"; var size = 0L
+                    contentResolver.query(uri, null, null, null, null)?.use { c ->
+                        if (c.moveToFirst()) {
+                            val ni = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                            val si = c.getColumnIndex(android.provider.OpenableColumns.SIZE)
+                            if (ni >= 0) name = c.getString(ni) ?: name
+                            if (si >= 0) size = c.getLong(si)
+                        }
+                    }
+                    val mime = contentResolver.getType(uri) ?: "application/octet-stream"
+                    val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: ByteArray(0)
+                    if (size == 0L) size = bytes.size.toLong()
+                    val j = JSONObject().put("name", name).put("size", size).put("mime", mime)
+                    when {
+                        mime.startsWith("image/") -> {
+                            if (bytes.size > 4_000_000) j.put("error", "Image is larger than 4 MB. Please choose a smaller image.")
+                            else j.put("dataUrl", "data:$mime;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP))
+                        }
+                        mime.startsWith("text/") || mime == "application/json" -> {
+                            if (bytes.size > 200_000) j.put("error", "Text file is larger than 200 KB. Please choose a smaller file.")
+                            else j.put("textContent", String(bytes, Charsets.UTF_8))
+                        }
+                        else -> j.put("note", "This file type cannot be read by the AI model. Only its name, type and size will be sent.")
+                    }
+                    js("window.onAttachment(${JSONObject.quote(j.toString())})")
+                } catch (e: Exception) {
+                    js("window.onAttachment(${JSONObject.quote(JSONObject().put("error", "Could not read attachment: ${e.message}").toString())})")
+                }
+            }.start()
+            return
+        }
         if (requestCode == 42 && resultCode == RESULT_OK) {
             val said = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull() ?: return
             web.evaluateJavascript("window.onSpeech(${JSONObject.quote(said)})", null)
@@ -466,6 +501,113 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         @JavascriptInterface fun clearKey() {
             KeyVault.clear(this@MainActivity); toast("API key removed")
+        }
+
+        @JavascriptInterface fun hasGithubToken(): Boolean = GithubTokenVault.load(this@MainActivity) != null
+        @JavascriptInterface fun githubTokenInfo(): String {
+            val t = GithubTokenVault.load(this@MainActivity) ?: return "No GitHub token saved"
+            return "GitHub token saved ✓ (${t.length} characters, encrypted on this phone)"
+        }
+        @JavascriptInterface fun saveGithubToken(token: String): String {
+            val clean = token.trim().replace(Regex("\\s+"), "")
+            if (clean.length < 20) return "Token is too short — paste the full GitHub token."
+            return try {
+                GithubTokenVault.save(this@MainActivity, clean)
+                if (GithubTokenVault.load(this@MainActivity) == clean) "OK" else "Save verification failed — please try again."
+            } catch (e: Exception) { "Save error: ${e.message}" }
+        }
+        @JavascriptInterface fun clearGithubToken() {
+            GithubTokenVault.clear(this@MainActivity); toast("GitHub token removed")
+        }
+
+        /** Commit approved files + version bump to GitHub, dispatch workflow, poll run. Token never leaves Kotlin. */
+        @JavascriptInterface fun githubCommitAndBuild(filesJson: String, versionName: String, versionCode: Int, message: String) {
+            val token = GithubTokenVault.load(this@MainActivity)
+            if (token.isNullOrBlank()) { js("window.onGithubBuild('error',${JSONObject.quote("No GitHub token saved. Add it once in Self-Upgrade — you never need to edit GitHub code manually.")})"); return }
+            Thread {
+                fun progress(m: String) = js("window.onGithubBuild('progress',${JSONObject.quote(m)})")
+                fun fail(m: String) = js("window.onGithubBuild('error',${JSONObject.quote(m)})")
+                try {
+                    val repo = "srkr093-byte/redblue-ai"
+                    fun api(method: String, path: String, body: String? = null): Pair<Int, String> {
+                        val conn = URL("https://api.github.com/repos/$repo$path").openConnection() as HttpURLConnection
+                        conn.requestMethod = method; conn.connectTimeout = 30000; conn.readTimeout = 60000
+                        conn.setRequestProperty("Authorization", "Bearer $token")
+                        conn.setRequestProperty("Accept", "application/vnd.github+json")
+                        conn.setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
+                        conn.setRequestProperty("User-Agent", "RedBlueAI-Android")
+                        if (body != null) { conn.doOutput = true; conn.setRequestProperty("Content-Type", "application/json")
+                            conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) } }
+                        val code = conn.responseCode
+                        val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                        val text = stream?.let { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).readText() } ?: ""
+                        return code to text
+                    }
+                    fun getFile(path: String): Pair<String, String> {
+                        val (code, text) = api("GET", "/contents/$path?ref=main")
+                        if (code !in 200..299) throw Exception("GitHub read failed for $path (HTTP $code): ${text.take(250)}")
+                        val j = JSONObject(text)
+                        val content = String(Base64.decode(j.getString("content"), Base64.DEFAULT), Charsets.UTF_8)
+                        return j.getString("sha") to content
+                    }
+                    fun putFile(path: String, content: String, sha: String) {
+                        val body = JSONObject().put("message", message).put("branch", "main").put("sha", sha)
+                            .put("content", Base64.encodeToString(content.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)).toString()
+                        val (code, text) = api("PUT", "/contents/$path", body)
+                        if (code !in 200..299) throw Exception("GitHub commit failed for $path (HTTP $code): ${text.take(250)}")
+                        progress("Committed $path to GitHub main.")
+                    }
+                    val files = JSONArray(filesJson)
+                    val allowed = setOf("app/src/main/assets/index.html", "app/src/main/java/com/redblue/ai/MainActivity.kt")
+                    for (i in 0 until files.length()) {
+                        val f = files.getJSONObject(i); val path = f.getString("path"); val content = f.getString("content")
+                        if (path !in allowed) throw Exception("Refused unexpected file path: $path")
+                        if (content.length < 500) throw Exception("Refused incomplete file content for $path")
+                        val (sha, _) = getFile(path); putFile(path, content, sha)
+                    }
+                    // App bumps version itself in both files
+                    val (gSha, gradle) = getFile("app/build.gradle")
+                    val newGradle = gradle.replace(Regex("versionCode\\s+\\d+"), "versionCode $versionCode")
+                        .replace(Regex("versionName\\s+\"[^\"]*\""), "versionName \"$versionName\"")
+                    if (newGradle == gradle) throw Exception("Version bump failed in app/build.gradle")
+                    putFile("app/build.gradle", newGradle, gSha)
+                    val (mSha, manifest) = getFile("app/src/main/AndroidManifest.xml")
+                    val newManifest = manifest.replace(Regex("android:versionCode=\"\\d+\""), "android:versionCode=\"$versionCode\"")
+                        .replace(Regex("android:versionName=\"[^\"]*\""), "android:versionName=\"$versionName\"")
+                    if (newManifest == manifest) throw Exception("Version bump failed in AndroidManifest.xml")
+                    putFile("app/src/main/AndroidManifest.xml", newManifest, mSha)
+                    val dispatchAt = System.currentTimeMillis()
+                    val (dCode, dText) = api("POST", "/actions/workflows/build-apk.yml/dispatches",
+                        JSONObject().put("ref", "main").toString())
+                    if (dCode !in 200..299) throw Exception("Workflow dispatch failed (HTTP $dCode): ${dText.take(250)}")
+                    progress("GitHub build started automatically. Monitoring…")
+                    var runId = -1L; var waited = 0
+                    while (waited < 900) {
+                        Thread.sleep(10000); waited += 10
+                        val (rCode, rText) = if (runId > 0) api("GET", "/actions/runs/$runId")
+                            else api("GET", "/actions/runs?event=workflow_dispatch&branch=main&per_page=5")
+                        if (rCode !in 200..299) { progress("Build status check HTTP $rCode, retrying…"); continue }
+                        val run = if (runId > 0) JSONObject(rText) else {
+                            val arr = JSONObject(rText).optJSONArray("workflow_runs") ?: JSONArray()
+                            var found: JSONObject? = null
+                            for (i in 0 until arr.length()) { val r = arr.getJSONObject(i)
+                                val created = try { java.time.Instant.parse(r.getString("created_at")).toEpochMilli() } catch (e: Exception) { 0L }
+                                if (created >= dispatchAt - 120000) { found = r; break } }
+                            found
+                        }
+                        if (run == null) { progress("Waiting for GitHub build run to appear…"); continue }
+                        runId = run.optLong("id", runId)
+                        val status = run.optString("status"); val conclusion = run.optString("conclusion")
+                        progress("GitHub build: $status" + if (conclusion.isNotBlank() && conclusion != "null") " ($conclusion)" else "")
+                        if (status == "completed") {
+                            if (conclusion == "success") js("window.onGithubBuild('success',${JSONObject.quote("GitHub build succeeded. Downloading the new APK automatically.")})")
+                            else fail("GitHub build failed with conclusion: $conclusion. Old installed version is safe and unchanged.")
+                            return@Thread
+                        }
+                    }
+                    fail("GitHub build monitoring timed out after 15 minutes. Old installed version is safe.")
+                } catch (e: Exception) { fail("Automatic GitHub update failed: ${e.message}. Old installed version is safe and unchanged.") }
+            }.start()
         }
 
         /** Builder: Nara generates code/project, reply goes to Builder panel. */
@@ -830,6 +972,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putFloat("voice_volume", v.toFloat()).apply()
         }
 
+        /** Attach image/file to chat (WhatsApp-style + button). */
+        @JavascriptInterface fun pickAttachment() {
+            runOnUiThread {
+                val i = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE); type = "*/*"
+                    putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "text/*", "application/pdf", "application/json"))
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                try { startActivityForResult(i, 56) }
+                catch (e: Exception) { toast("File picker is not available on this phone") }
+            }
+        }
+
         /** Pick a video/file (no storage permission) and share it to a social app. */
         @JavascriptInterface fun pickFileAndShare(pkg: String, caption: String) {
             pendingSharePkg = pkg; pendingShareCaption = caption
@@ -1066,6 +1221,39 @@ object KeyVault {
     }
 }
 
+
+/** GitHub token encrypted with Android Keystore (AES-GCM), separate from Nara key. */
+object GithubTokenVault {
+    private const val ALIAS = "redblue_github_token"
+    private const val PREF = "github_vault"
+    private fun secretKey(): SecretKey {
+        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (ks.getEntry(ALIAS, null) as? KeyStore.SecretKeyEntry)?.let { return it.secretKey }
+        val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        gen.init(KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
+        return gen.generateKey()
+    }
+    fun save(ctx: Context, plain: String) {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding"); cipher.init(Cipher.ENCRYPT_MODE, secretKey())
+        val enc = cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
+        ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit()
+            .putString("iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
+            .putString("data", Base64.encodeToString(enc, Base64.NO_WRAP)).apply()
+    }
+    fun load(ctx: Context): String? {
+        val p = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+        val iv = p.getString("iv", null) ?: return null
+        val data = p.getString("data", null) ?: return null
+        return try {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP)))
+            String(cipher.doFinal(Base64.decode(data, Base64.NO_WRAP)), Charsets.UTF_8)
+        } catch (e: Exception) { null }
+    }
+    fun clear(ctx: Context) { ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().clear().apply() }
+}
 
 /** Background reminder notification — opens the app; never auto-posts. */
 class ReminderReceiver : android.content.BroadcastReceiver() {
