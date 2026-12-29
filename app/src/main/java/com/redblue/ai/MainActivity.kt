@@ -263,23 +263,31 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         try {
             val dm = getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
             val c = dm.query(android.app.DownloadManager.Query().setFilterById(downloadId))
-            var file: File? = null; var status = -1; var reason = 0
+            var status = -1; var reason = 0
             if (c != null && c.moveToFirst()) {
                 status = c.getInt(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_STATUS))
                 reason = c.getInt(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_REASON))
-                // COLUMN_LOCAL_FILENAME is the plain path; COLUMN_LOCAL_URI is a
-                // file:// URI, which must never go into the install intent.
-                val path = c.getString(c.getColumnIndexOrThrow(
-                    android.app.DownloadManager.COLUMN_LOCAL_FILENAME))
-                if (path != null) file = File(path)
-                if (file == null) {
-                    val local = c.getString(c.getColumnIndexOrThrow(
-                        android.app.DownloadManager.COLUMN_LOCAL_URI))
-                    if (local != null) Uri.parse(local).path?.let { file = File(it) }
-                }
             }
             c?.close()
-            if (status != android.app.DownloadManager.STATUS_SUCCESSFUL || file == null || !file!!.isFile) {
+            // Destination path was saved by us at enqueue time (downloadId -> path).
+            // Never ask DownloadManager for the local filename: that column is
+            // deprecated and throws on newer Android ("use openFileDescriptor").
+            val prefs = getSharedPreferences("update", Context.MODE_PRIVATE)
+            var file: File? = null
+            val savedPath = prefs.getString("downloadPath_$downloadId", null)
+                ?: prefs.getString("pendingInstallPath", null)
+                ?: prefs.getString("downloadPath", null)
+            if (savedPath != null && File(savedPath).isFile) file = File(savedPath)
+            if (file == null) {
+                // Old pending download (saved before paths were recorded):
+                // newest .apk in the app-owned external Download folder.
+                val dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+                file = dir?.listFiles { f -> f.isFile && f.name.endsWith(".apk", true) }
+                    ?.maxByOrNull { it.lastModified() }
+            }
+            val complete = status == android.app.DownloadManager.STATUS_SUCCESSFUL ||
+                (status == -1 && file != null)
+            if (!complete || file == null || !file!!.isFile) {
                 js("window.onUpdateDownload&&window.onUpdateDownload('failed','Download did not complete: ${downloadReasonText(reason)} (status $status, code $reason). Tap Retry download.')")
                 return
             }
@@ -288,6 +296,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 // install screen automatically once permission is granted.
                 getSharedPreferences("update", Context.MODE_PRIVATE).edit()
                     .putLong("pendingInstallId", downloadId)
+                    .putString("pendingInstallPath", file!!.absolutePath)
                     .putBoolean("awaitingInstallPermission", true).apply()
                 try { startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                     android.net.Uri.parse("package:$packageName"))) } catch (e: Exception) { }
@@ -303,7 +312,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             installOpenedForId = downloadId
             getSharedPreferences("update", Context.MODE_PRIVATE).edit()
-                .remove("pendingInstallId").putBoolean("awaitingInstallPermission", false).apply()
+                .remove("pendingInstallId").remove("pendingInstallPath").putBoolean("awaitingInstallPermission", false).apply()
             startActivity(i)
             js("window.onUpdateDownload&&window.onUpdateDownload('installing','Android installation screen opened')")
         } catch (e: Exception) {
@@ -1285,6 +1294,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             if (!url.startsWith("https://")) return "Download refused: only https APK URLs are allowed."
             return try {
                 val dm = getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
+                val fileName = "RedBlueAI-update-" + System.currentTimeMillis() + ".apk"
+                val destDir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+                if (destDir != null && !destDir.exists()) destDir.mkdirs()
+                val destFile = if (destDir != null) File(destDir, fileName) else null
                 val req = android.app.DownloadManager.Request(android.net.Uri.parse(url))
                     .setTitle("RedBlue AI update")
                     .setDescription("Downloading updated RedBlue AI APK")
@@ -1294,10 +1307,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     // App-owned external Download folder (Android/data/com.redblue.ai/files/Download):
                     // ApkFileProvider serves it to the installer as content://.
                     // Public Download + file:// intent was the exposed-file failure.
-                    .setDestinationInExternalFilesDir(this@MainActivity, Environment.DIRECTORY_DOWNLOADS, "RedBlueAI-update-" + System.currentTimeMillis() + ".apk")
+                    .setDestinationInExternalFilesDir(this@MainActivity, Environment.DIRECTORY_DOWNLOADS, fileName)
                 val id = dm.enqueue(req)
-                getSharedPreferences("update", Context.MODE_PRIVATE).edit().putLong("downloadId", id)
-                    .remove("pendingInstallId").putBoolean("awaitingInstallPermission", false).apply()
+                // Save downloadId -> destination path ourselves; install screen
+                // reads this, never DownloadManager's deprecated filename column.
+                val edit = getSharedPreferences("update", Context.MODE_PRIVATE).edit().putLong("downloadId", id)
+                if (destFile != null) edit.putString("downloadPath_$id", destFile.absolutePath)
+                    .putString("downloadPath", destFile.absolutePath)
+                edit
+                    .remove("pendingInstallId").remove("pendingInstallPath").putBoolean("awaitingInstallPermission", false).apply()
                 installOpenedForId = -1L
                 runOnUiThread { startDownloadPoll(id) }
                 "Download started. Progress is checked every 2 seconds; Android install screen will open automatically when it finishes."
@@ -1307,8 +1325,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         /** JS poll saw DONE (or user tapped retry-install): open install screen now. */
         @JavascriptInterface fun openDownloadedInstall(): String {
             val id = getSharedPreferences("update", Context.MODE_PRIVATE).getLong("downloadId", -1L)
-            if (id < 0) return "FAILED: no download"
-            runOnUiThread { openInstallScreen(id) }
+            // No saved id (old pending): openInstallScreen falls back to the
+            // newest .apk in the app Download folder.
+            runOnUiThread { openInstallScreen(if (id < 0) -99L else id) }
             return "Opening Android install screen…"
         }
 
