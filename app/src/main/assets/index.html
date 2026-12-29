@@ -48,6 +48,13 @@ small{color:#93A7C4}
 .badge{display:inline-block;padding:2px 9px;border-radius:12px;font-size:12px;background:#14532D;color:#BBF7D0}
 .badge.off{background:#7F1D1D;color:#FECACA}
 .badge.info{background:#1E3A5F;color:#BFDBFE}
+#histbox{position:fixed;inset:0;background:#0B1220;z-index:28;display:none;flex-direction:column}
+#histbox.open{display:flex}
+.hcard{background:#182740;border:1px solid #2A3D5E;border-left:4px solid #E11D48;border-radius:14px;padding:12px 14px;margin:8px 0;cursor:pointer;transition:transform .12s ease,filter .12s ease}
+.hcard:active{transform:scale(.97);filter:brightness(1.25);border-color:#3B82F6}
+.hcard small{display:block;margin-top:5px}
+.htime{color:#93A7C4;font-size:12px}
+.hprev{color:#BFDBFE;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 </style></head><body>
 <div id="lock"><h2>🔐 RedBlue AI</h2><p>Unlock with fingerprint</p>
 <button onclick="Android.unlock()">Unlock</button></div>
@@ -81,9 +88,13 @@ small{color:#93A7C4}
 <button class="mi" onclick="showPanel('fileshare')">🎬 Video / File Share</button>
 <button class="mi" onclick="showPanel('assistant')">🗣️ Voice Assistant</button>
 <button class="mi" onclick="showPanel('about')">ℹ️ About</button>
+<button class="mi" onclick="closeDrawer();openHistory()">🕘 Chat History</button>
 <button class="mi" onclick="closeDrawer();setKey()">🔑 Nara API Key</button>
 </nav>
 <div id="panel"><header><button class="alt" onclick="closePanel()">← Back</button><b id="ptitle"></b><span></span></header><div id="pbody"></div></div>
+<div id="histbox"><header><button class="alt" onclick="closeHistory()">← Back</button><b style="flex:1;text-align:center">🕘 Chat History</b><button onclick="clearAllHistory()" style="background:#7F1D1D;padding:9px 12px;font-size:14px">🗑 Clear All</button></header>
+<div style="display:flex;gap:8px;padding:10px 12px;background:#101B30;border-bottom:1px solid #1E2E4D"><input type="text" id="histSearch" placeholder="🔎 Search old chats..." oninput="renderHistList()" style="flex:1;padding:12px 14px;border-radius:14px;border:1px solid #2A3D5E;background:#0B1220;color:#fff;font-size:16px;outline:none"><button class="alt" onclick="histClearSearch()" style="flex:none">✖</button></div>
+<div id="histList" style="flex:1;overflow-y:auto;padding:10px 12px"></div></div>
 <div id="keybox"><div id="keycard"><h3 style="margin:0">Nara API Key</h3>
 <p><small>Your key is encrypted and stored only on this phone. It is never sent anywhere else.</small></p>
 <input type="text" id="keyinp" placeholder="Paste your Nara API key here" autocomplete="off" autocapitalize="none" spellcheck="false">
@@ -124,7 +135,17 @@ let history=[], lastReply="", lastUserText=""; if(!['3.0','3.1','3.2'].includes(
 let autoSpeak = localStorage.getItem('autoSpeak')==='on';
 const chat=document.getElementById('chat'), inp=document.getElementById('inp');
 function saveHist(){if(localStorage.getItem('localMemory')!=='off')try{localStorage.setItem('chatHistory',JSON.stringify(history.slice(-50)))}catch(e){}}
+function getArc(){try{return JSON.parse(localStorage.getItem('chatArchive')||'[]')}catch(e){return[]}}
+function escH(s){return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
+function histChats(){const arc=getArc(),cs=[];let cur=null,prev=0;for(const m of arc){const ts=new Date(m.at).getTime();if(!cur||ts-prev>900000){cur={start:m.at,items:[]};cs.push(cur)}cur.items.push(m);prev=ts}return cs.reverse()}
+function renderHistList(){const q=(document.getElementById('histSearch').value||'').toLowerCase(),list=document.getElementById('histList');const all=histChats();const cs=q?all.filter(c=>c.items.some(m=>(m.text||'').toLowerCase().includes(q))):all;window._histChats=cs;if(!cs.length){list.innerHTML='<p style="text-align:center;color:#93A7C4;margin-top:40px">'+(q?'No chats match your search.':'No chats saved yet. Start chatting!')+'</p>';return}list.innerHTML=cs.map((c,i)=>{const d=new Date(c.start),fu=c.items.find(m=>m.role==='me')||c.items[0],fa=c.items.find(m=>m.role==='ai');return '<div class="hcard" onclick="openHistChat('+i+')"><b>'+escH((fu.text||'').slice(0,80))+'</b><small class="htime">🗓 '+d.toLocaleDateString()+' • ⏰ '+d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})+' • 💬 '+c.items.length+' messages</small><small class="hprev">'+escH((fa&&fa.text||'').slice(0,100))+'</small></div>'}).join('')}
+function openHistChat(i){const c=window._histChats[i],list=document.getElementById('histList');if(!c)return;const d=new Date(c.start);list.innerHTML='<div style="margin:4px 0 12px"><button class="alt" onclick="renderHistList()">← All chats</button></div><h3 style="margin:6px 0;font-size:15px;color:#BFDBFE">🗓 '+d.toLocaleDateString()+' • ⏰ '+d.toLocaleTimeString()+'</h3>'+c.items.map(m=>'<div class="msg '+(m.role==='me'?'me':'ai')+'">'+escH(m.text)+'</div>').join('');list.scrollTop=0}
+function clearAllHistory(){if(confirm('Delete ALL chat history permanently? This cannot be undone.')){try{localStorage.removeItem('chatArchive')}catch(e){}renderHistList()}}
+function openHistory(){document.getElementById('histbox').classList.add('open');document.getElementById('histSearch').value='';renderHistList()}
+function closeHistory(){document.getElementById('histbox').classList.remove('open')}
+function histClearSearch(){document.getElementById('histSearch').value='';renderHistList()}
 function add(cls,text){const d=document.createElement('div');d.className='msg '+cls;d.textContent=text;chat.appendChild(d);
+  if(text&&text!=='...thinking')try{const arc=getArc();arc.push({role:cls,text:text,at:new Date().toISOString()});localStorage.setItem('chatArchive',JSON.stringify(arc.slice(-2000)))}catch(e){}
   if(cls==='ai'&&text&&text!=='…thinking')speakRow(text);
   chat.scrollTop=chat.scrollHeight;return d;}
 function refreshMuteBtn(){
