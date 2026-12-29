@@ -48,6 +48,15 @@ small{color:#93A7C4}
 .badge{display:inline-block;padding:2px 9px;border-radius:12px;font-size:12px;background:#14532D;color:#BBF7D0}
 .badge.off{background:#7F1D1D;color:#FECACA}
 .badge.info{background:#1E3A5F;color:#BFDBFE}
+<style>
+#historyPanel{display:none;flex-direction:column;height:100%;background:#0B1220}
+#historySearch{padding:12px;margin:10px;border-radius:12px;border:1px solid #2A3D5E;background:#101B30;color:#fff;font-size:16px;outline:none}
+.historyItem{padding:14px 12px;border-bottom:1px solid #1E2E4D;cursor:pointer;display:flex;flex-direction:column;gap:4px}
+.historyItem:hover{background:#182740}
+.historyDate{font-size:12px;color:#93A7C4}
+.historyPreview{font-size:15px;color:#E8EEF7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#historyList{flex:1;overflow-y:auto}
+.emptyHistory{text-align:center;padding:40px;color:#93A7C4}
 </style></head><body>
 <div id="lock"><h2>🔐 RedBlue AI</h2><p>Unlock with fingerprint</p>
 <button onclick="Android.unlock()">Unlock</button></div>
@@ -62,9 +71,17 @@ small{color:#93A7C4}
 <input type="text" id="topSearchInp" placeholder="🔎 Search web / news…" style="flex:1;padding:14px 16px;border-radius:14px;border:1px solid #2A3D5E;background:#0B1220;color:#fff;font-size:17px;outline:none">
 <button id="topSearchBtn" onclick="topSearch()" style="padding:14px 24px;font-size:17px;border-radius:14px;flex:none">🔎 Search</button></div>
 <div id="scrim" onclick="closeDrawer()"></div>
+<div id="historyPanel">
+<div style="display:flex;gap:8px;padding:10px 12px;background:#101B30;border-bottom:1px solid #1E2E4D">
+<input type="text" id="historySearch" placeholder="🔎 Search chat history..." oninput="filterHistory()">
+<button onclick="closeHistory()" style="padding:12px 16px;background:#E11D48">✕ Close</button>
+</div>
+<div id="historyList"></div>
+</div>
 <nav id="drawer">
 <div class="prof"><img class="avatar" src="redblue-logo.png" alt="RedBlue logo" style="object-fit:cover"><div><b>Redblue</b><br><small>RedBlueBulletin • Owner</small></div></div>
-<button class="mi" onclick="newChat()" style="background:#182740;font-weight:700">➕ New Chat</button>
+<<button class="mi" onclick="newChat()" style="background:#182740;font-weight:700">➕ New Chat</button>
+<button class="mi" onclick="showHistory()">💬 Chat History</button>
 <button class="mi" onclick="showPanel('settings')">⚙️ Settings</button>
 <button class="mi" onclick="showPanel('voice')">🎤 Voice</button>
 <button class="mi" onclick="showPanel('ailang')">🌐 AI Language Preferences</button>
@@ -76,6 +93,7 @@ small{color:#93A7C4}
 <button class="mi" onclick="showPanel('security')">🔐 Security</button>
 <button class="mi" onclick="showPanel('permissions')">✅ Permissions</button>
 <button class="mi" onclick="showPanel('search')">🔎 Search</button>
+<button class="mi" onclick="showPanel('history')">💬 Chat History</button>on>
 <button class="mi" onclick="showPanel('builder')">🛠️ Code / Project Builder</button>
 <button class="mi" onclick="showPanel('selfupgrade')">🔄 Self-Upgrade (AI Development)</button>
 <button class="mi" onclick="showPanel('fileshare')">🎬 Video / File Share</button>
