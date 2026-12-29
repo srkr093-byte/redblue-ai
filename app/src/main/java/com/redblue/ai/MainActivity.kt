@@ -1,8 +1,19 @@
 package com.redblue.ai
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.ContentProvider
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.database.Cursor
+import android.database.MatrixCursor
+import android.net.Uri
+import android.os.Environment
+import android.os.ParcelFileDescriptor
+import android.provider.OpenableColumns
+import java.io.File
+import java.io.FileNotFoundException
 import android.content.pm.PackageManager
 import android.hardware.biometrics.BiometricPrompt
 import android.os.Build
@@ -32,6 +43,74 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import java.security.KeyStore
+
+/**
+ * Serves the downloaded update APK to the Android package installer through a
+ * content:// URI. A file:// URI in an install intent throws
+ * FileUriExposedException on Android 7+ (targetSdk 34 here), which is exactly
+ * the "exposed beyond app through Intent.getData()" failure this fixes.
+ * No AndroidX dependency in this project, so this is a small hand-written
+ * FileProvider equivalent: exported=false, per-URI read grant only, and it
+ * serves ONLY .apk files directly inside the two Download folders below
+ * (paths mirrored in res/xml/file_paths.xml).
+ */
+class ApkFileProvider : ContentProvider() {
+    companion object { const val AUTHORITY = "com.redblue.ai.fileprovider" }
+
+    private fun resolve(uri: Uri): File {
+        val seg = uri.pathSegments
+        if (seg.size != 2) throw FileNotFoundException("Bad update URI: $uri")
+        val name = seg[1]
+        if (name.contains('/') || name.contains('\\') || !name.endsWith(".apk", true))
+            throw FileNotFoundException("Refused update file: $name")
+        val ctx = context ?: throw FileNotFoundException("Provider not ready")
+        val dir = when (seg[0]) {
+            // New downloads: app-owned external files Download folder.
+            "updates" -> ctx.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+            // Older downloads already sitting in the public Download folder.
+            "public-downloads" ->
+                @Suppress("DEPRECATION")
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            else -> throw FileNotFoundException("Unknown update folder: ${seg[0]}")
+        } ?: throw FileNotFoundException("Download folder unavailable")
+        val file = File(dir, name)
+        // Canonical check: the file must sit directly in the allowed folder.
+        if (file.canonicalFile.parentFile?.canonicalPath != dir.canonicalPath)
+            throw FileNotFoundException("Refused update path: $name")
+        if (!file.isFile) throw FileNotFoundException("Update file not found: $name")
+        return file
+    }
+
+    override fun onCreate(): Boolean = true
+
+    override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
+        if (mode != "r" && mode != "rt") throw FileNotFoundException("Read-only provider")
+        return ParcelFileDescriptor.open(resolve(uri), ParcelFileDescriptor.MODE_READ_ONLY)
+    }
+
+    override fun getType(uri: Uri): String = "application/vnd.android.package-archive"
+
+    override fun query(uri: Uri, projection: Array<out String>?, selection: String?,
+                       selectionArgs: Array<out String>?, sortOrder: String?): Cursor {
+        val file = resolve(uri)
+        val cols = projection?.toList()
+            ?: listOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)
+        val cursor = MatrixCursor(cols.toTypedArray())
+        cursor.addRow(cols.map { col ->
+            when (col) {
+                OpenableColumns.DISPLAY_NAME -> file.name
+                OpenableColumns.SIZE -> file.length()
+                else -> null
+            }
+        })
+        return cursor
+    }
+
+    override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+    override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = 0
+    override fun update(uri: Uri, values: ContentValues?, selection: String?,
+                        selectionArgs: Array<out String>?): Int = 0
+}
 
 /**
  * RedBlue AI — chatbot running on the user's phone.
@@ -155,20 +234,52 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             else registerReceiver(r, f)
         } catch (e: Exception) { }
     }
+    /** content:// URI for the installer — never file:// (FileUriExposedException). */
+    private fun installContentUri(file: File): Uri {
+        val updatesDir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+        @Suppress("DEPRECATION")
+        val publicDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+        val parent = file.canonicalFile.parentFile?.canonicalPath
+        val folder = when (parent) {
+            updatesDir?.canonicalPath -> "updates"
+            publicDir?.canonicalPath -> "public-downloads"
+            else -> {
+                // Unexpected location: copy into the app-owned updates folder
+                // (if readable) so the provider can serve it safely.
+                val dir = updatesDir ?: throw FileNotFoundException("Download folder unavailable")
+                if (!dir.exists()) dir.mkdirs()
+                val copy = File(dir, file.name)
+                file.inputStream().use { input -> copy.outputStream().use { input.copyTo(it) } }
+                return Uri.Builder().scheme("content").authority(ApkFileProvider.AUTHORITY)
+                    .appendPath("updates").appendPath(copy.name).build()
+            }
+        }
+        return Uri.Builder().scheme("content").authority(ApkFileProvider.AUTHORITY)
+            .appendPath(folder).appendPath(file.name).build()
+    }
+
     private fun openInstallScreen(downloadId: Long) {
         if (installOpenedForId == downloadId) return
         try {
             val dm = getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
             val c = dm.query(android.app.DownloadManager.Query().setFilterById(downloadId))
-            var uri: android.net.Uri? = null; var status = -1; var reason = 0
+            var file: File? = null; var status = -1; var reason = 0
             if (c != null && c.moveToFirst()) {
                 status = c.getInt(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_STATUS))
                 reason = c.getInt(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_REASON))
-                val local = c.getString(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_LOCAL_URI))
-                if (local != null) uri = android.net.Uri.parse(local)
+                // COLUMN_LOCAL_FILENAME is the plain path; COLUMN_LOCAL_URI is a
+                // file:// URI, which must never go into the install intent.
+                val path = c.getString(c.getColumnIndexOrThrow(
+                    android.app.DownloadManager.COLUMN_LOCAL_FILENAME))
+                if (path != null) file = File(path)
+                if (file == null) {
+                    val local = c.getString(c.getColumnIndexOrThrow(
+                        android.app.DownloadManager.COLUMN_LOCAL_URI))
+                    if (local != null) Uri.parse(local).path?.let { file = File(it) }
+                }
             }
             c?.close()
-            if (status != android.app.DownloadManager.STATUS_SUCCESSFUL || uri == null) {
+            if (status != android.app.DownloadManager.STATUS_SUCCESSFUL || file == null || !file!!.isFile) {
                 js("window.onUpdateDownload&&window.onUpdateDownload('failed','Download did not complete: ${downloadReasonText(reason)} (status $status, code $reason). Tap Retry download.')")
                 return
             }
@@ -183,8 +294,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 js("window.onUpdateDownload&&window.onUpdateDownload('permission','Allow Install unknown apps for RedBlue AI, then press Back. The install screen will reopen automatically.')")
                 return
             }
+            val contentUri = installContentUri(file!!)
             val i = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(uri, "application/vnd.android.package-archive")
+                setDataAndType(contentUri, "application/vnd.android.package-archive")
+                // Grant + ClipData so the installer can read the content:// URI.
+                clipData = ClipData.newRawUri("RedBlue AI update", contentUri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             installOpenedForId = downloadId
@@ -1177,7 +1291,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     .setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                     .setMimeType("application/vnd.android.package-archive")
                     .setAllowedOverMetered(true).setAllowedOverRoaming(true)
-                    .setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, "RedBlueAI-update-" + System.currentTimeMillis() + ".apk")
+                    // App-owned external Download folder (Android/data/com.redblue.ai/files/Download):
+                    // ApkFileProvider serves it to the installer as content://.
+                    // Public Download + file:// intent was the exposed-file failure.
+                    .setDestinationInExternalFilesDir(this@MainActivity, Environment.DIRECTORY_DOWNLOADS, "RedBlueAI-update-" + System.currentTimeMillis() + ".apk")
                 val id = dm.enqueue(req)
                 getSharedPreferences("update", Context.MODE_PRIVATE).edit().putLong("downloadId", id)
                     .remove("pendingInstallId").putBoolean("awaitingInstallPermission", false).apply()
