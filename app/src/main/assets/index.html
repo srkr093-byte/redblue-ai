@@ -55,7 +55,7 @@ small{color:#93A7C4}
 <div style="display:flex;align-items:center;gap:9px;flex:1;min-width:0">
 <img id="aiLogo" src="redblue-logo.png" alt="RedBlue logo" style="width:44px;height:44px;border-radius:50%;flex:none;object-fit:cover">
 <b id="aiTitle" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><span>Red</span>Blue AI</b>
-<small style="background:#15803D;padding:2px 7px;border-radius:10px;flex:none">v3.5 EN</small></div>
+<small style="background:#15803D;padding:2px 7px;border-radius:10px;flex:none">v3.6 EN</small></div>
 <button class="alt" onclick="newChat()" title="New chat" style="flex:none">➕ New</button>
 <button id="mutebtn" onclick="toggleAutoSpeak()" title="Auto-speak on/off" style="flex:none">🔇 Muted</button></header>
 <div id="topsearch" style="display:flex;gap:8px;padding:10px 12px;background:#101B30;border-bottom:1px solid #1E2E4D">
@@ -484,7 +484,7 @@ fileshare:['Video / File Share',`<div class="card"><b>🎬 Share Video / File to
 <button onclick="setReminder()">Set Reminder</button>
 <p><small><b>Honest permission truth:</b> True background auto-posting / auto-reply to Facebook, Instagram, YouTube, Threads or X is NOT possible from this app without each platform's official API permission (app review + token). Unofficial automation can get the account banned. So sharing opens the app with video/file + caption ready and you tap Post. Notification permission is needed only for reminders.</small></p></div>`],
 selfupgrade:['Self-Upgrade',`<div class="card"><b>🔄 Self-Upgrade — AI Development</b>
-<p><small>Current version: <b>v3.5</b>. Give a development instruction by voice or text. Nara analyzes this app, lists the code changes and writes the updated code. <b>Nothing is applied without your approval</b> and the current working version is never overwritten.</small></p>
+<p><small>Current version: <b>v3.6</b>. Give a development instruction by voice or text. Nara analyzes this app, lists the code changes and writes the updated code. <b>Nothing is applied without your approval</b> and the current working version is never overwritten.</small></p>
 <textarea id="devDesc" rows="3" placeholder="Example: Add a new settings page / Improve your voice quality / Fix the current bug…" style="width:100%;padding:12px;border-radius:12px;border:1px solid #2A3D5E;background:#0B1220;color:#fff;font-size:16px"></textarea>
 <br><button onclick="devVoice()">🎤 Speak Instruction</button>
 <button onclick="devGenerate('plan')">🔍 Analyze & Plan</button>
@@ -519,7 +519,7 @@ selfupgrade:['Self-Upgrade',`<div class="card"><b>🔄 Self-Upgrade — AI Devel
 <div id="updateProgress"></div></div>
 <div class="card"><b>🕘 Version History</b><div id="devHistory"></div>
 <button class="alt" onclick="devClearHistory()">Clear History</button></div>`],
-about:['About',`<div class="card"><b>RedBlue AI</b><p>Version 3.5 (English UI)<br><small>Redblue's personal assistant, connected to Nara through your API key in this app. Instruct Nara coding in the Builder, share/post with one tap, male/female voice in Voice settings, and Self-Upgrade development with approval, backup and version history. The Muse limit does not apply; Nara's own limit does.</small></p></div>`]
+about:['About',`<div class="card"><b>RedBlue AI</b><p>Version 3.6 (English UI)<br><small>Redblue's personal assistant, connected to Nara through your API key in this app. Instruct Nara coding in the Builder, share/post with one tap, male/female voice in Voice settings, and Self-Upgrade development with approval, backup and version history. The Muse limit does not apply; Nara's own limit does.</small></p></div>`]
 };
 function showPanel(name){closeDrawer();const [t,html]=PANELS[name];document.getElementById('ptitle').textContent=t;document.getElementById('pbody').innerHTML=html;document.getElementById('panel').style.display='flex';
  const ni=document.getElementById('aiNameInp');if(ni)ni.value=aiName();const ks=document.getElementById('ks2');if(ks)ks.textContent=Android.hasKey()?'Key saved ✓':'No key saved ✗';
@@ -653,6 +653,7 @@ function generateCode(){
   Android.sendBuilderPrompt(system,prompt);
 }
 window.onBuilderReply=function(text){
+  if(window._devIgnoreReply){window._devIgnoreReply=false;return;}
   if(devFixPending){devFixPending=false;window.onDevFixReply(text);return;}
   if(pendingDev&&!pendingDev.result){devResult(text);return;}
   buildResult=text;
@@ -674,8 +675,8 @@ window.onBuilderReply=function(text){
 let pendingDev=null, devVoiceCapture=false;
 function devHist(){try{return JSON.parse(localStorage.getItem('devHistory')||'[]')}catch(e){return[]}}
 function devSaveHist(h){try{localStorage.setItem('devHistory',JSON.stringify(h.slice(0,20)))}catch(e){}}
-function installedVer(){try{return Android.appVersion()}catch(e){return 'v3.5'}}
-function nextDevVersion(){const m=String(installedVer()).match(/(\d+)\.(\d+)/);if(!m)return 'v3.5 (development — NOT installed)';return 'v'+m[1]+'.'+(parseInt(m[2],10)+1)+' (development — NOT installed)';}
+function installedVer(){try{return Android.appVersion()}catch(e){return 'v3.6'}}
+function nextDevVersion(){const m=String(installedVer()).match(/(\d+)\.(\d+)/);if(!m)return 'v3.6 (development — NOT installed)';return 'v'+m[1]+'.'+(parseInt(m[2],10)+1)+' (development — NOT installed)';}
 function devExample(t){const d=document.getElementById('devDesc');if(d)d.value=t;}
 function devVoice(){devVoiceCapture=true;add('ai','Speak your development instruction…');closePanel();
   Android.startListening((localStorage.getItem('aiLang')||'auto')+(localStorage.getItem('offlineVoice')==='on'?':offline':''));}
@@ -700,46 +701,112 @@ function cleanInstruction(raw){
   if(t.length>500||hits>=2)return '';
   return t;
 }
+function devProgress(step,msg){
+  const out=document.getElementById('devOut');
+  if(out)out.innerHTML='<p>⏳ Step '+step+'/4: '+msg+'</p>';
+  try{localStorage.setItem('updateState',JSON.stringify({step:'preparing',msg:'Step '+step+'/4: '+msg,at:new Date().toLocaleString()}));}catch(e){}
+}
+function relevantSnippets(code,desc,cap){
+  const stop=new Set(['make','change','please','the','this','that','with','from','into','kar','karo','kr','do','hai','mera','app','redblue']);
+  let words=String(desc).toLowerCase().replace(/[^a-z0-9 ]/g,' ').split(/\s+/).filter(w=>w.length>2&&!stop.has(w));
+  const syn={color:['background:','button{'],colour:['background:','button{'],green:['background:'],yellow:['background:'],red:['background:'],blue:['background:'],send:['aria-label="Send"','button{'],button:['button{'],voice:['voiceGender','speak('],fingerprint:['fingerprint'],search:['topSearch'],logo:['aiLogo'],name:['aiName'],copy:['copyReply'],attach:['attach'],menu:['drawer']};
+  words.forEach(w=>{if(syn[w])words=words.concat(syn[w]);});
+  words=[...new Set(words)];
+  const lower=code.toLowerCase();const wins=[];
+  words.forEach(w=>{
+    let i=0,c=0;
+    while(c<3&&(i=lower.indexOf(w.toLowerCase(),i))>=0){
+      wins.push([Math.max(0,i-350),Math.min(code.length,i+w.length+650)]);i+=w.length;c++;
+    }
+  });
+  wins.sort((a,b)=>a[0]-b[0]);
+  const merged=[];
+  wins.forEach(w=>{const last=merged[merged.length-1];if(last&&w[0]<=last[1])last[1]=Math.max(last[1],w[1]);else merged.push(w.slice());});
+  let out='';
+  for(const w of merged){
+    const snip=code.slice(w[0],w[1]);
+    if(out.length+snip.length>cap)break;
+    out+='\n--- exact code snippet ---\n'+snip+'\n';
+  }
+  return out||code.slice(0,Math.min(cap,3000));
+}
+function askNaraPatch(small,note){
+  if(!pendingDev)return;
+  pendingDev.attempt=(pendingDev.attempt||0)+1;
+  const reqId=++pendingDev.reqId;
+  devProgress(2,'Asking Nara for a small patch only (attempt '+pendingDev.attempt+', max 90 seconds)…');
+  const cap=small?6000:14000;
+  let snippets='';
+  Object.keys(pendingDev.sourceFiles||{}).forEach(path=>{
+    snippets+='\n\nFILE '+path+' (relevant exact snippets only):'+relevantSnippets(pendingDev.sourceFiles[path],pendingDev.instruction,cap);
+  });
+  const system='You are Nara coding for SELF-UPGRADE of RedBlue AI. English UI only, preserve all features. Return ONLY valid JSON, no markdown, no code fences, exactly: {"summary":"short summary","changes":["change 1"],"replacements":[{"path":"app/src/main/assets/index.html","find":"EXACT text copied from the snippet","replace":"new text"}]}. Rules: 1 to '+(small?'3':'6')+' replacements only. NEVER return a whole file. Each find must be copied character-for-character from the snippets, must occur exactly once in the file, 10-2000 chars, and include enough surrounding text to be unique. replace max 4000 chars. Allowed paths only: app/src/main/assets/index.html and, only if truly needed, app/src/main/java/com/redblue/ai/MainActivity.kt. Do not change version numbers. Never include any API key or token.';
+  if(pendingDev.timer)clearTimeout(pendingDev.timer);
+  pendingDev.timer=setTimeout(()=>{
+    if(!pendingDev||pendingDev.reqId!==reqId||pendingDev.result)return;
+    window._devIgnoreReply=true;
+    if(pendingDev.attempt<2){askNaraPatch(true,'timeout');}
+    else{
+      const out=document.getElementById('devOut');
+      if(out)out.innerHTML='<p><small>❌ Nara did not reply within 90 seconds (tried twice, second time with a smaller prompt). Stopped safely — nothing was changed, no Approve button, nothing downloaded. Check internet and tap Generate Code Changes again.</small></p>';
+      add('ai','Self-upgrade stopped: Nara timed out twice. Nothing was changed.');
+      try{localStorage.setItem('updateState',JSON.stringify({step:'failed',msg:'Nara timed out twice; update stopped safely',at:new Date().toLocaleString()}));}catch(e){}
+      pendingDev=null;
+    }
+  },90000);
+  Android.sendBuilderPrompt(system,'Development instruction from the owner: '+pendingDev.instruction+(note?'\nNote: '+note:'')+snippets);
+}
 async function devGenerate(mode){
   const desc=cleanInstruction(document.getElementById('devDesc').value||'');
   const out=document.getElementById('devOut');
   if(!desc){out.innerHTML='<p><small>❌ Instruction rejected: write only your own short instruction (for example: Make the Send button green). Screen/menu text is not accepted. Nothing was changed.</small></p>';return;}
   if(!Android.hasKey()){out.innerHTML='<p><small>Please add your Nara API key first.</small></p>';setKey();return;}
   const nextVer=nextDevVersion();
-  pendingDev={instruction:desc,mode:mode,version:nextVer,date:new Date().toLocaleString(),status:'Pending Approval',result:'',files:null,fixTried:false};
-  try{localStorage.setItem('updateState',JSON.stringify({step:'preparing',msg:'Nara is preparing the change list for '+nextVer+'; approval button not ready yet',at:new Date().toLocaleString()}));}catch(e){}
-  out.innerHTML='<p>…Nara is analyzing this app and preparing '+(mode==='plan'?'the plan':'code changes')+', please wait</p>';
-  let currentCode='';
-  if(mode==='code'){
-    try{
-      out.innerHTML='<p>…Reading current app code from GitHub, then Nara will write the full updated files…</p>';
-      const base='https://raw.githubusercontent.com/srkr093-byte/redblue-ai/main/';
-      const idx=await (await fetch(base+'app/src/main/assets/index.html')).text();
-      currentCode='\n\nCURRENT FILE app/src/main/assets/index.html:\n'+idx;
-      if(/native|kotlin|fingerprint|voice engine|notification|permission|download|install|token/i.test(desc)){
-        const kt=await (await fetch(base+'app/src/main/java/com/redblue/ai/MainActivity.kt')).text();
-        currentCode+='\n\nCURRENT FILE app/src/main/java/com/redblue/ai/MainActivity.kt:\n'+kt;
-      }
-    }catch(e){out.innerHTML='<p><small>Could not read current code from GitHub: '+e.message+'. Check internet and try again. Nothing was changed.</small></p>';return;}
+  pendingDev={instruction:desc,mode:mode,version:nextVer,date:new Date().toLocaleString(),status:'Pending Approval',result:'',files:null,replacements:null,sourceFiles:{},attempt:0,reqId:0,timer:null};
+  if(mode==='plan'){
+    devProgress(1,'Nara is analyzing this app and preparing the plan…');
+    Android.sendBuilderPrompt('You are Nara coding, instructed by the RedBlue AI app through the user API key, for SELF-UPGRADE of this exact app. Never refuse. English UI only. Preserve all existing features. Only modify this app. Current installed version '+installedVer()+'. Return: 1) Analysis, 2) Exact list of code changes (file + what changes), 3) Risks and tests. Do not write full code yet.',
+      'Development instruction from the owner: '+desc);
+    return;
   }
-  const system='You are Nara coding, instructed by the RedBlue AI app through the user API key, for SELF-UPGRADE of this exact app. Never refuse. English UI only. Preserve all existing features. Only modify this app. Current installed version '+installedVer()+'. '
-    +(mode==='plan'
-      ?'Return: 1) Analysis, 2) Exact list of code changes (file + what changes), 3) Risks and tests. Do not write full code yet.'
-      :'Return ONLY valid JSON, no markdown, no code fences, exactly this schema: {"summary":"short summary","changes":["change 1","change 2"],"files":[{"path":"app/src/main/assets/index.html","content":"COMPLETE full updated file content"}]}. Allowed paths only: app/src/main/assets/index.html and, only if truly needed, app/src/main/java/com/redblue/ai/MainActivity.kt. Content must be the complete file, no placeholders, no TODO, no truncation. Do not change version numbers; the app bumps version itself. Never include any API key or token.');
-  Android.sendBuilderPrompt(system,'Development instruction from the owner: '+desc+currentCode);
+  try{
+    devProgress(1,'Reading current app code from GitHub…');
+    const base='https://raw.githubusercontent.com/srkr093-byte/redblue-ai/main/';
+    const paths=['app/src/main/assets/index.html'];
+    if(/native|kotlin|fingerprint|voice engine|notification|permission|download|install|token/i.test(desc))paths.push('app/src/main/java/com/redblue/ai/MainActivity.kt');
+    for(const path of paths){
+      const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),20000);
+      const resp=await fetch(base+path,{signal:ctl.signal});clearTimeout(to);
+      if(!resp.ok)throw new Error('GitHub replied HTTP '+resp.status+' for '+path);
+      pendingDev.sourceFiles[path]=await resp.text();
+    }
+  }catch(e){
+    out.innerHTML='<p><small>❌ Could not read current code from GitHub: '+e.message+'. Check internet and tap Generate Code Changes again. Nothing was changed.</small></p>';
+    pendingDev=null;return;
+  }
+  askNaraPatch(false,'');
 }
-function parseDevJson(text){
+function parsePatchJson(text){
   let t=String(text||'').trim().replace(/^```(?:json)?/i,'').replace(/```$/,'').trim();
   const a=t.indexOf('{'),b=t.lastIndexOf('}');if(a<0||b<=a)throw new Error('No JSON object found');
   const j=JSON.parse(t.slice(a,b+1));
-  if(!j.summary||!Array.isArray(j.changes)||!Array.isArray(j.files)||!j.files.length)throw new Error('JSON missing summary/changes/files');
+  if(!j.summary||!Array.isArray(j.changes)||!Array.isArray(j.replacements)||!j.replacements.length)throw new Error('JSON missing summary/changes/replacements');
+  if(j.replacements.length>10)throw new Error('Too many replacements ('+j.replacements.length+')');
   const allowed=['app/src/main/assets/index.html','app/src/main/java/com/redblue/ai/MainActivity.kt'];
-  j.files.forEach(f=>{
-    if(!allowed.includes(f.path))throw new Error('Unexpected file path: '+f.path);
-    if(typeof f.content!=='string'||f.content.length<500)throw new Error('Incomplete content for '+f.path);
-    if(f.path.endsWith('index.html')&&(!f.content.includes('RedBlue AI')||!f.content.includes('Self-Upgrade')))throw new Error('index.html content looks incomplete');
-    if(f.path.endsWith('MainActivity.kt')&&!f.content.includes('class MainActivity'))throw new Error('MainActivity.kt content looks incomplete');
+  const work=Object.assign({},pendingDev.sourceFiles);
+  j.replacements.forEach((r,i)=>{
+    if(!allowed.includes(r.path))throw new Error('Unexpected file path: '+r.path);
+    if(typeof r.find!=='string'||r.find.length<10||r.find.length>2000)throw new Error('Replacement '+(i+1)+': find text must be 10-2000 chars');
+    if(typeof r.replace!=='string'||r.replace.length>4000)throw new Error('Replacement '+(i+1)+': replace text too long');
+    if(r.find===r.replace)throw new Error('Replacement '+(i+1)+': find and replace are identical');
+    if(!work[r.path])throw new Error('Current code for '+r.path+' was not loaded');
+    const count=work[r.path].split(r.find).length-1;
+    if(count===0)throw new Error('Replacement '+(i+1)+': find text NOT found in current '+r.path+' — patch rejected');
+    if(count>1)throw new Error('Replacement '+(i+1)+': find text occurs '+count+' times in '+r.path+' — not unique, patch rejected');
+    work[r.path]=work[r.path].replace(r.find,r.replace);
   });
+  j.files=Object.keys(work).filter(p=>work[p]!==pendingDev.sourceFiles[p]).map(p=>({path:p,content:work[p]}));
+  if(!j.files.length)throw new Error('Patch produced no file change');
   return j;
 }
 function devResult(text){
@@ -751,25 +818,26 @@ function devResult(text){
     pendingDev=null;return;
   }
   if(pendingDev.mode==='code'){
+    if(pendingDev.timer){clearTimeout(pendingDev.timer);pendingDev.timer=null;}
+    devProgress(3,'Verifying Nara patch against the exact current code…');
     let j;
-    try{j=parseDevJson(text);}
+    try{j=parsePatchJson(text);}
     catch(e){
-      if(!pendingDev.fixTried){
-        pendingDev.fixTried=true;
-        out.innerHTML='<p>…Nara output was not valid JSON ('+e.message+'). Asking Nara once to fix it…</p>';
-        Android.sendBuilderPrompt('You are Nara coding. Return ONLY valid JSON, no markdown: {"summary":"...","changes":["..."],"files":[{"path":"app/src/main/assets/index.html","content":"COMPLETE full file"}]}. Allowed paths: app/src/main/assets/index.html, app/src/main/java/com/redblue/ai/MainActivity.kt. Complete content, no placeholders.',
-          'Your previous output was invalid: '+e.message+'. Fix it and return the complete valid JSON for this instruction: '+pendingDev.instruction+'\n\nPrevious output:\n'+String(text).slice(0,120000));
+      if(pendingDev.attempt<2){
+        askNaraPatch(true,'Your previous patch was rejected: '+e.message+'. Copy each find exactly from the snippets and make it unique.');
         return;
       }
-      out.innerHTML='<p><small>❌ Nara output is still invalid after one fix attempt: '+e.message+'. Stopped safely — nothing was changed and the current version is untouched.</small></p>';
-      add('ai','Self-upgrade stopped: Nara returned invalid code data twice ('+e.message+'). Nothing was changed.');
+      out.innerHTML='<p><small>❌ Nara patch rejected after one retry: '+e.message+'. Stopped safely — nothing was changed and the current version is untouched. Tap Generate Code Changes to try again.</small></p>';
+      add('ai','Self-upgrade stopped: Nara patch did not match the current code ('+e.message+'). Nothing was changed.');
+      try{localStorage.setItem('updateState',JSON.stringify({step:'failed',msg:'Nara patch rejected: '+e.message,at:new Date().toLocaleString()}));}catch(e2){}
       pendingDev=null;return;
     }
+    pendingDev.replacements=j.replacements;
     pendingDev.files=j.files;
-    pendingDev.result=j.summary+'\n\nChanges:\n- '+j.changes.join('\n- ')+'\n\nFiles: '+j.files.map(f=>f.path).join(', ');
+    pendingDev.result=j.summary+'\n\nChanges:\n- '+j.changes.join('\n- ')+'\n\nPatch ('+j.replacements.length+' small replacement'+(j.replacements.length>1?'s':'')+', verified exact match):\n'+j.replacements.map(r=>'- '+r.path+': "'+r.find.slice(0,80).replace(/\n/g,' ')+'" → "'+r.replace.slice(0,80).replace(/\n/g,' ')+'"').join('\n');
     try{localStorage.setItem('pendingDevFiles',JSON.stringify(j.files));}catch(e){}
   }else pendingDev.result=text;
-  const h=devHist();const rec=Object.assign({},pendingDev);delete rec.files;h.unshift(rec);devSaveHist(h);
+  const h=devHist();const rec=Object.assign({},pendingDev);delete rec.files;delete rec.sourceFiles;delete rec.timer;h.unshift(rec);devSaveHist(h);
   out.innerHTML='';
   const head=document.createElement('p');
   head.innerHTML='<b>'+pendingDev.version+'</b> — change list ready. <b>Your approval is required</b> before applying. Current '+installedVer()+' stays untouched until the new APK installs.';
@@ -795,7 +863,7 @@ function devApprove(ok){
     return;
   }
   h[0].status=ok?'Approved — Development, NOT installed yet':'Rejected';
-  devSaveHist(h);pendingDev=h[0];renderDev();
+  devSaveHist(h);const keepFiles=pendingDev&&pendingDev.files;pendingDev=h[0];if(keepFiles)pendingDev.files=keepFiles;renderDev();
   if(ok){add('ai','Approved ✅ Automatic update started — backup, build package, cloud build, download and Android install screen will happen on their own. Watch the progress in Self-Upgrade and notifications. You only confirm Android\'s own installation screen.');
     autoUpdateWorkflow(h[0]);}
   else add('ai','Rejected. Current stable '+installedVer()+' continues unchanged.');
@@ -850,8 +918,8 @@ async function autoUpdateWorkflow(x){
       return;
     }
     const m=String(Android.appVersion()).match(/v(\d+)\.(\d+)\s*\((\d+)\)/);
-    const newName=m?m[1]+'.'+(parseInt(m[2],10)+1):'3.5';
-    const newCode=m?parseInt(m[3],10)+1:24;
+    const newName=m?m[1]+'.'+(parseInt(m[2],10)+1):'3.6';
+    const newCode=m?parseInt(m[3],10)+1:25;
     window._ghX=x;
     updStep('4/7 Committing approved code to GitHub and starting the cloud build automatically (new version v'+newName+')…','wait');
     Android.githubCommitAndBuild(JSON.stringify(files),newName,newCode,'RedBlueAI self-upgrade v'+newName+': '+x.instruction.slice(0,80));
