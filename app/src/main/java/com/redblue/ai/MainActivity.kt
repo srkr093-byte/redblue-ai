@@ -1,0 +1,1088 @@
+package com.redblue.ai
+
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.hardware.biometrics.BiometricPrompt
+import android.os.Build
+import android.os.Bundle
+import android.os.CancellationSignal
+import android.speech.RecognizerIntent
+import android.speech.tts.TextToSpeech
+import android.speech.tts.Voice
+import android.speech.tts.UtteranceProgressListener
+import android.webkit.JavascriptInterface
+import android.webkit.WebView
+import android.webkit.WebChromeClient
+import android.webkit.WebViewClient
+import android.widget.Toast
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.Locale
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import java.security.KeyStore
+
+/**
+ * RedBlue AI — chatbot running on the user's phone.
+ * The user enters the API key; it is NOT hardcoded.
+ * The key is encrypted with Android Keystore before saving.
+ */
+class MainActivity : Activity(), TextToSpeech.OnInitListener {
+
+    private lateinit var web: WebView
+    private var tts: TextToSpeech? = null
+    private var unlocked = false
+    private var pageReady = false
+    private var authInProgress = false
+    private var pendingEnableLock = false
+    private var stoppedAt = 0L
+    private var pendingSharePkg: String = ""
+    private var pendingShareCaption: String = ""
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        tts = TextToSpeech(this, this)
+        web = WebView(this)
+        web.settings.javaScriptEnabled = true
+        web.settings.domStorageEnabled = true
+        web.settings.cacheMode = android.webkit.WebSettings.LOAD_NO_CACHE
+        web.clearCache(true)
+        web.clearHistory()
+        web.clearFormData()
+        web.webChromeClient = WebChromeClient()
+        web.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView?, url: String?) {
+                // Authenticate only after JS exists, so onUnlocked is never lost.
+                if (!pageReady) { pageReady = true; authenticate(false) }
+                else if (unlocked) js("window.onUnlocked()")
+            }
+        }
+        if (Build.VERSION.SDK_INT >= 33) {
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(
+                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT) { handleBackPress() }
+        }
+        web.addJavascriptInterface(Bridge(), "Android")
+        registerDownloadReceiver()
+        setContentView(web)
+        web.loadUrl("file:///android_asset/index.html?v=3.0")
+        handleShare(intent)
+    }
+
+    /** Back from menu/panel/key box returns to the main window;
+     *  only back on the main window exits the app. */
+
+    // ---- Automatic update: download finished APK, open Android install screen ----
+    private var downloadReceiver: android.content.BroadcastReceiver? = null
+    private fun registerDownloadReceiver() {
+        if (downloadReceiver != null) return
+        val r = object : android.content.BroadcastReceiver() {
+            override fun onReceive(ctx: Context, intent: Intent) {
+                val id = intent.getLongExtra(android.app.DownloadManager.EXTRA_DOWNLOAD_ID, -1L)
+                val saved = getSharedPreferences("update", Context.MODE_PRIVATE).getLong("downloadId", -2L)
+                if (id != saved) return
+                openInstallScreen(id)
+            }
+        }
+        downloadReceiver = r
+        val f = android.content.IntentFilter(android.app.DownloadManager.ACTION_DOWNLOAD_COMPLETE)
+        try {
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(r, f, Context.RECEIVER_NOT_EXPORTED)
+            else registerReceiver(r, f)
+        } catch (e: Exception) { }
+    }
+    private fun openInstallScreen(downloadId: Long) {
+        try {
+            val dm = getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
+            val c = dm.query(android.app.DownloadManager.Query().setFilterById(downloadId))
+            var uri: android.net.Uri? = null; var status = -1; var reason = 0
+            if (c != null && c.moveToFirst()) {
+                status = c.getInt(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_STATUS))
+                reason = c.getInt(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_REASON))
+                val local = c.getString(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_LOCAL_URI))
+                if (local != null) uri = android.net.Uri.parse(local)
+            }
+            c?.close()
+            if (status != android.app.DownloadManager.STATUS_SUCCESSFUL || uri == null) {
+                js("window.onUpdateDownload&&window.onUpdateDownload('failed','Download did not complete (status $status, reason $reason). Check internet/storage and approve again.')")
+                return
+            }
+            if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
+                try { startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    android.net.Uri.parse("package:$packageName"))) } catch (e: Exception) { }
+                js("window.onUpdateDownload&&window.onUpdateDownload('permission','Allow Install unknown apps for RedBlue AI, then reopen the app / approve again to continue installation.')")
+                return
+            }
+            val i = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(i)
+            js("window.onUpdateDownload&&window.onUpdateDownload('installing','Android installation screen opened')")
+        } catch (e: Exception) {
+            js("window.onUpdateDownload&&window.onUpdateDownload('failed','Could not open Android install screen: ${e.message}')")
+        }
+    }
+
+    private fun handleBackPress() {
+        if (!pageReady) { finish(); return }
+        web.evaluateJavascript("window.handleBack?window.handleBack():false") { value ->
+            if (value != "true") finish()
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() { handleBackPress() }
+
+    override fun onStop() { stoppedAt = System.currentTimeMillis(); super.onStop() }
+
+    override fun onResume() {
+        super.onResume()
+        val lockOn = getSharedPreferences("settings", Context.MODE_PRIVATE)
+            .getBoolean("fingerprint_lock", true)
+        if (lockOn && unlocked && pageReady && stoppedAt > 0 &&
+            System.currentTimeMillis() - stoppedAt > 60_000) {
+            unlocked = false
+            js("window.onLocked&&window.onLocked()")
+            authenticate(false)
+        }
+        stoppedAt = 0L
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleShare(intent)
+    }
+
+    private fun handleShare(i: Intent?) {
+        val text = i?.getStringExtra(Intent.EXTRA_TEXT) ?: return
+        web.post {
+            web.evaluateJavascript("window.onShared(${JSONObject.quote(text)})", null)
+        }
+    }
+
+    /** Fingerprint / face / device PIN — pass once and the app opens.
+     *  force=true is the in-app "Test Lock Now" / turning lock ON:
+     *  it shows the prompt even when the saved setting is OFF. */
+    private fun authenticate(force: Boolean) {
+        if (authInProgress) return
+        val prefs = getSharedPreferences("settings", Context.MODE_PRIVATE)
+        val lockOn = prefs.getBoolean("fingerprint_lock", true)
+        if ((!lockOn && !force) || Build.VERSION.SDK_INT < 28) {
+            unlocked = true
+            if (pageReady) js("window.onUnlocked()")
+            return
+        }
+        // If this phone has no fingerprint/PIN set up, a lock can never
+        // pass — do not trap the user on the lock screen. Turn it OFF.
+        if (Build.VERSION.SDK_INT >= 30) {
+            val bm = getSystemService(android.hardware.biometrics.BiometricManager::class.java)
+            val can = bm?.canAuthenticate(
+                android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_WEAK or
+                android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL)
+            if (can != android.hardware.biometrics.BiometricManager.BIOMETRIC_SUCCESS) {
+                prefs.edit().putBoolean("fingerprint_lock", false).commit()
+                pendingEnableLock = false
+                unlocked = true
+                Toast.makeText(this,
+                    "No fingerprint/PIN is set up on this phone, so fingerprint lock is OFF. Set a phone lock first, then turn it ON.",
+                    Toast.LENGTH_LONG).show()
+                if (pageReady) js("window.onUnlocked();window.onFingerprintChanged&&window.onFingerprintChanged(false)")
+                return
+            }
+        }
+        authInProgress = true
+        val builder = BiometricPrompt.Builder(this)
+            .setTitle("RedBlue AI")
+            .setSubtitle("Unlock with fingerprint")
+        if (Build.VERSION.SDK_INT >= 30) {
+            builder.setAllowedAuthenticators(
+                android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_WEAK or
+                android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL)
+        } else {
+            @Suppress("DEPRECATION")
+            builder.setDeviceCredentialAllowed(true)
+        }
+        builder.build().authenticate(CancellationSignal(), mainExecutor,
+            object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) {
+                    authInProgress = false
+                    unlocked = true
+                    if (pendingEnableLock) {
+                        pendingEnableLock = false
+                        Toast.makeText(this@MainActivity,
+                            "Fingerprint lock ON — verified. The app will ask next time it opens.",
+                            Toast.LENGTH_LONG).show()
+                    }
+                    js("window.onUnlocked();window.onFingerprintChanged&&window.onFingerprintChanged(${prefs.getBoolean("fingerprint_lock", true)})")
+                }
+                override fun onAuthenticationError(code: Int, msg: CharSequence?) {
+                    authInProgress = false
+                    // Turning ON but verification failed/cancelled: stay OFF,
+                    // so the toggle never claims ON when it does not work.
+                    if (pendingEnableLock) {
+                        pendingEnableLock = false
+                        prefs.edit().putBoolean("fingerprint_lock", false).commit()
+                        unlocked = true
+                        Toast.makeText(this@MainActivity,
+                            "Fingerprint not verified, so lock stays OFF: $msg",
+                            Toast.LENGTH_LONG).show()
+                        js("window.onUnlocked();window.onFingerprintChanged&&window.onFingerprintChanged(false)")
+                        return
+                    }
+                    if (code == BiometricPrompt.BIOMETRIC_ERROR_NO_BIOMETRICS ||
+                        code == BiometricPrompt.BIOMETRIC_ERROR_HW_NOT_PRESENT ||
+                        code == BiometricPrompt.BIOMETRIC_ERROR_NO_DEVICE_CREDENTIAL) {
+                        prefs.edit().putBoolean("fingerprint_lock", false).commit()
+                        unlocked = true
+                        Toast.makeText(this@MainActivity,
+                            "No fingerprint/PIN on this phone, so lock is OFF: $msg",
+                            Toast.LENGTH_LONG).show()
+                        js("window.onUnlocked();window.onFingerprintChanged&&window.onFingerprintChanged(false)")
+                        return
+                    }
+                    if (!unlocked) js("window.onLocked&&window.onLocked()")
+                    Toast.makeText(this@MainActivity, "Unlock failed: $msg", Toast.LENGTH_LONG).show()
+                }
+            })
+    }
+
+    override fun onInit(status: Int) {
+        if (status == TextToSpeech.SUCCESS) { tts?.language = Locale("hi", "IN"); applyVoiceSettings()
+            tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(id: String?) {}
+                override fun onDone(id: String?) { js("window.onSpeakDone&&window.onSpeakDone()") }
+                @Deprecated("Deprecated") override fun onError(id: String?) {}
+            }) }
+    }
+
+    // ---- Male/female voice: real selection, not just a label ----
+    private fun voiceGenderOf(v: Voice): String {
+        val n = v.name.lowercase()
+        val f = try { v.features?.joinToString(" ")?.lowercase() ?: "" } catch (e: Exception) { "" }
+        if ("female" in n || "female" in f) return "female"
+        if ("male" in n || "male" in f) return "male"
+        val femaleNames = listOf("kalpana","heera","swara","asha","veena","priya","zira","samantha","aria","jenny","sonia","neerja","kajal","ananya")
+        val maleNames = listOf("arjun","rohan","kabir","david","daniel","james","rishi","hemant","prabhat","guy","christopher","eric")
+        if (femaleNames.any { it in n }) return "female"
+        if (maleNames.any { it in n }) return "male"
+        // Google TTS variant codes, e.g. hi-in-x-hia-network / hi-in-x-hib-network
+        val code = Regex("-x-([a-z]{2,4})(?:-|$)").find(n)?.groupValues?.get(1) ?: ""
+        val femaleCodes = setOf("hia","hic","hie","ena","enc","ene","gba","gbc","gbe","sfg","tpc","iol","aub","fio")
+        val maleCodes = setOf("hib","hid","hif","enb","end","enf","gbb","gbd","gbf","iom","tpd","iob","rjm")
+        if (code in femaleCodes) return "female"
+        if (code in maleCodes) return "male"
+        return ""
+    }
+    private fun voiceBase(v: Voice): String =
+        v.name.lowercase().replace("-network","").replace("-local","")
+    private fun selectVoice(lang: String): Voice? {
+        val voices = try { tts?.voices?.toList() ?: emptyList() } catch (e: Exception) { emptyList() }
+        if (voices.isEmpty()) return null
+        val p = getSharedPreferences("settings", Context.MODE_PRIVATE)
+        val gender = p.getString("voice_gender", "") ?: ""
+        val chosenName = p.getString("voice_name", null)
+        val candidates = voices.filter { it.locale?.language == lang }.ifEmpty { voices }
+        fun best(list: List<Voice>) = list.maxWithOrNull(
+            compareBy<Voice> { if (it.isNetworkConnectionRequired) 1 else 0 }.thenBy { it.quality })
+        if (gender.isBlank()) {
+            return candidates.firstOrNull { it.name == chosenName } ?: best(candidates)
+        }
+        val pool = candidates.filter { voiceGenderOf(it) == gender }
+        if (pool.isNotEmpty()) return best(pool)
+        // No labelled gender voice on this phone: still pick a DIFFERENT
+        // voice per gender (distinct variant), plus pitch separation below.
+        val distinct = candidates.groupBy { voiceBase(it) }.values.mapNotNull { best(it) }
+            .sortedWith(compareByDescending<Voice> { if (it.isNetworkConnectionRequired) 1 else 0 }
+                .thenByDescending { it.quality }.thenBy { it.name })
+        if (distinct.isEmpty()) return null
+        return if (gender == "male" && distinct.size > 1) distinct[1] else distinct[0]
+    }
+    private fun effectivePitch(): Float {
+        val p = getSharedPreferences("settings", Context.MODE_PRIVATE)
+        val pitch = p.getFloat("voice_pitch", 1.0f)
+        return when (p.getString("voice_gender", "")) {
+            "female" -> pitch.coerceAtLeast(1.12f)
+            "male" -> pitch.coerceAtMost(0.85f)
+            else -> pitch
+        }
+    }
+    private fun applyVoiceSettings() {
+        val p = getSharedPreferences("settings", Context.MODE_PRIVATE)
+        tts?.setPitch(effectivePitch())
+        tts?.setSpeechRate(p.getFloat("voice_rate", 0.95f))
+        val chosenLang = tts?.voices?.firstOrNull { it.name == p.getString("voice_name", null) }
+            ?.locale?.language ?: "en"
+        selectVoice(chosenLang)?.let { tts?.voice = it }
+    }
+
+    override fun onDestroy() { tts?.shutdown(); try { downloadReceiver?.let { unregisterReceiver(it) } } catch (e: Exception) { }; super.onDestroy() }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 55 && resultCode == RESULT_OK) {
+            val uri = data?.data ?: return
+            try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (e: Exception) { }
+            val type = contentResolver.getType(uri) ?: "*/*"
+            val i = Intent(Intent.ACTION_SEND).apply {
+                this.type = type
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_TEXT, pendingShareCaption)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                if (pendingSharePkg.isNotBlank()) setPackage(pendingSharePkg)
+            }
+            try {
+                if (pendingSharePkg.isNotBlank()) startActivity(i)
+                else startActivity(Intent.createChooser(i, "Share to…"))
+            } catch (e: Exception) {
+                try {
+                    val any = Intent(Intent.ACTION_SEND).apply {
+                        this.type = type; putExtra(Intent.EXTRA_STREAM, uri)
+                        putExtra(Intent.EXTRA_TEXT, pendingShareCaption)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    startActivity(Intent.createChooser(any, "Share to…"))
+                } catch (e2: Exception) { Toast.makeText(this, "Could not share this file", Toast.LENGTH_LONG).show() }
+            }
+            return
+        }
+        if (requestCode == 42 && resultCode == RESULT_OK) {
+            val said = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull() ?: return
+            web.evaluateJavascript("window.onSpeech(${JSONObject.quote(said)})", null)
+        }
+    }
+
+    inner class Bridge {
+
+        @JavascriptInterface fun haptic() {
+            try {
+                if (Build.VERSION.SDK_INT >= 31) {
+                    val vm = getSystemService(android.os.VibratorManager::class.java)
+                    vm?.defaultVibrator?.vibrate(
+                        android.os.VibrationEffect.createOneShot(18, android.os.VibrationEffect.DEFAULT_AMPLITUDE))
+                } else {
+                    @Suppress("DEPRECATION")
+                    val v = getSystemService(Context.VIBRATOR_SERVICE) as android.os.Vibrator
+                    v.vibrate(android.os.VibrationEffect.createOneShot(18, android.os.VibrationEffect.DEFAULT_AMPLITUDE))
+                }
+            } catch (e: Exception) { }
+        }
+        @JavascriptInterface fun isUnlocked(): Boolean = unlocked
+        @JavascriptInterface fun isFingerprintLock(): Boolean =
+            getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("fingerprint_lock", true)
+        @JavascriptInterface fun setFingerprintLock(on: Boolean): String {
+            // commit(), not apply(): the choice must survive the app closing
+            // immediately after the toggle is tapped.
+            getSharedPreferences("settings", Context.MODE_PRIVATE).edit()
+                .putBoolean("fingerprint_lock", on).commit()
+            if (!on) {
+                pendingEnableLock = false
+                unlocked = true
+                js("window.onUnlocked()")
+                val msg = "Fingerprint lock OFF — the app will open directly."
+                toast(msg); return msg
+            }
+            // Turning ON: verify fingerprint right now. If it fails or is
+            // cancelled, authenticate() reverts the setting to OFF.
+            pendingEnableLock = true
+            runOnUiThread { authenticate(true) }
+            return "Verify your fingerprint to turn the lock ON…"
+        }
+        @JavascriptInterface fun unlock() { runOnUiThread { authenticate(true) } }
+        @JavascriptInterface fun hasKey(): Boolean = KeyVault.load(this@MainActivity) != null
+
+        @JavascriptInterface fun getClipboard(): String {
+            return try {
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                cm.primaryClip?.getItemAt(0)?.coerceToText(this@MainActivity)?.toString() ?: ""
+            } catch (e: Exception) { "" }
+        }
+
+        /** Copy the full reply to the clipboard with one button. */
+        @JavascriptInterface fun copyText(text: String): String {
+            return try {
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("RedBlue AI", text))
+                toast("Copied ✓")
+                "OK"
+            } catch (e: Exception) { "Copy failed: ${e.message}" }
+        }
+
+        @JavascriptInterface fun keyInfo(): String {
+            val k = KeyVault.load(this@MainActivity) ?: return "No key saved"
+            val masked = if (k.length > 8) k.take(4) + "…" + k.takeLast(4) else "****"
+            return "Saved: $masked (${k.length} characters)"
+        }
+
+        @JavascriptInterface fun saveKey(key: String): String {
+            // If the paste contains "Bearer ", quotes or extra text, extract the real token
+            var clean = key.trim().trim('"', '\'')
+            clean = clean.replace(Regex("(?i)^bearer\\s+"), "")
+            val tokens = Regex("[A-Za-z0-9][A-Za-z0-9._\\-]{19,}").findAll(clean).map { it.value }.toList()
+            if (tokens.isNotEmpty()) clean = tokens.maxByOrNull { it.length } ?: clean
+            clean = clean.replace(Regex("\\s+"), "")
+            if (clean.length < 10) return "Key is too short — please paste the full key."
+            return try {
+                KeyVault.save(this@MainActivity, clean)
+                val back = KeyVault.load(this@MainActivity)
+                if (back == clean) "OK:" + clean.length else "Save verification failed — please try again."
+            } catch (e: Exception) { "Save error: ${e.message}" }
+        }
+
+        @JavascriptInterface fun testKey() {
+            val key = KeyVault.load(this@MainActivity)
+            if (key.isNullOrBlank()) { js("window.onKeyProblem(${JSONObject.quote("No key saved. Paste your key below and tap Save.")})"); return }
+            Thread {
+                val msg = try {
+                    val conn = URL("https://router.bynara.id/v1/models").openConnection() as HttpURLConnection
+                    conn.connectTimeout = 20000; conn.readTimeout = 30000
+                    conn.setRequestProperty("Authorization", "Bearer $key")
+                    conn.setRequestProperty("Accept", "application/json")
+                    conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36")
+                    val code = conn.responseCode
+                    val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                    val text = stream?.let { BufferedReader(InputStreamReader(it)).readText() } ?: ""
+                    when (code) {
+                        in 200..299 -> "✅ Key is working (length ${key.length}). You can ask now."
+                        401, 403 -> "❌ Key is wrong or expired (Error $code). Create a new key on the Nara website."
+                        429 -> "⚠️ Key is valid but the limit is over (Error 429). Try again later."
+                        else -> "Error $code: ${text.take(200)}"
+                    }
+                } catch (e: Exception) { "Network error: ${e.message} — please check your internet." }
+                toast(msg); js("window.onSystem(${JSONObject.quote(msg)})")
+            }.start()
+        }
+
+        @JavascriptInterface fun clearKey() {
+            KeyVault.clear(this@MainActivity); toast("API key removed")
+        }
+
+        /** Builder: Nara generates code/project, reply goes to Builder panel. */
+        @JavascriptInterface fun sendBuilderPrompt(system: String, prompt: String) {
+            val hist = JSONArray().put(JSONObject().put("role", "user").put("content", prompt)).toString()
+            sendPromptInternal(system, hist, "onBuilderReply")
+        }
+
+        /** Save generated code/project as a file in Downloads. */
+        @JavascriptInterface fun saveTextFile(name: String, content: String): String {
+            return try {
+                if (Build.VERSION.SDK_INT >= 29) {
+                    val values = android.content.ContentValues().apply {
+                        put(android.provider.MediaStore.Downloads.DISPLAY_NAME, name)
+                        put(android.provider.MediaStore.Downloads.MIME_TYPE, "text/plain")
+                        put(android.provider.MediaStore.Downloads.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS)
+                    }
+                    val uri = contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                        ?: return "Save failed. Use Copy Code instead."
+                    contentResolver.openOutputStream(uri)?.use { it.write(content.toByteArray(Charsets.UTF_8)) }
+                    "Saved to Downloads: $name"
+                } else {
+                    val f = java.io.File(getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS), name)
+                    f.writeText(content, Charsets.UTF_8)
+                    "Saved: ${f.absolutePath}"
+                }
+            } catch (e: Exception) { "Save failed: ${e.message}. Use Copy Code instead." }
+        }
+
+        /** Nara chat — background thread, fallback models, clear errors. */
+        @JavascriptInterface fun sendPrompt(system: String, historyJson: String) {
+            sendPromptInternal(system, historyJson, "onReply")
+        }
+        private fun sendPromptInternal(system: String, historyJson: String, callback: String) {
+            val key = KeyVault.load(this@MainActivity)
+            if (key.isNullOrBlank()) { js("window.onKeyProblem(${JSONObject.quote("Please add your Nara API key first, then send your message.")})"); return }
+            Thread {
+                val models = listOf("glm-5.3-flash-free", "mistral-medium-free", "gpt-6-luna-free")
+                var lastError = ""
+                for (model in models) {
+                    try {
+                        val messages = JSONArray()
+                        messages.put(JSONObject().put("role", "system").put("content", system))
+                        val hist = JSONArray(historyJson)
+                        for (i in 0 until hist.length()) messages.put(hist.getJSONObject(i))
+                        val body = JSONObject().put("model", model).put("messages", messages)
+                            .put("stream", false).toString()
+                        val conn = URL("https://router.bynara.id/v1/chat/completions")
+                            .openConnection() as HttpURLConnection
+                        conn.requestMethod = "POST"
+                        conn.connectTimeout = 20000; conn.readTimeout = 90000
+                        conn.setRequestProperty("Content-Type", "application/json")
+                        conn.setRequestProperty("Accept", "application/json")
+                        conn.setRequestProperty("Authorization", "Bearer $key")
+                        conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36")
+                        conn.doOutput = true
+                        conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                        val code = conn.responseCode
+                        val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                        val text = stream?.let { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).readText() } ?: ""
+                        if (code in 200..299) {
+                            val msgObj = JSONObject(text).getJSONArray("choices").getJSONObject(0).getJSONObject("message")
+                            var reply = msgObj.optString("content", "")
+                            if (reply.isBlank()) reply = msgObj.optString("reasoning_content", "")
+                            if (reply.isBlank()) reply = "The reply was empty. Please send again."
+                            js("window.$callback(${JSONObject.quote(reply)})"); return@Thread
+                        }
+                        lastError = when (code) {
+                            401 -> "❌ Key is wrong or expired (Error 401). Add a new key in ⚙ Key, then tap Test Key."
+                            403 -> "⚠️ This model is not allowed on this key (Error 403, $model). Trying another model."
+                            429 -> "⚠️ Limit over (Error 429). Try again later."
+                            else -> "Error $code ($model): ${text.take(200)}"
+                        }
+                        if (code == 401) break
+                    } catch (e: Exception) {
+                        lastError = "Network error: ${e.message} — check your internet and send again."
+                    }
+                }
+                js("window.$callback(${JSONObject.quote(lastError)})")
+            }.start()
+        }
+
+
+        // ---- Social apps: connect/disconnect inside RedBlueAI + installed status ----
+        @JavascriptInterface fun isAppInstalled(pkg: String): Boolean = try {
+            packageManager.getPackageInfo(pkg, 0); true
+        } catch (e: Exception) { false }
+        @JavascriptInterface fun isSocialConnected(pkg: String): Boolean =
+            getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("social_$pkg", true)
+        @JavascriptInterface fun setSocialConnected(pkg: String, on: Boolean): String {
+            getSharedPreferences("settings", Context.MODE_PRIVATE).edit()
+                .putBoolean("social_$pkg", on).apply()
+            val msg = if (on) "Connected — it will appear in the share buttons."
+                      else "Removed — it will not appear in the share buttons."
+            toast(msg); return msg
+        }
+        @JavascriptInterface fun openApp(pkg: String): String {
+            val i = packageManager.getLaunchIntentForPackage(pkg)
+            if (i == null) { toast("This app was not found on your phone"); return "NOTFOUND" }
+            runOnUiThread { try { startActivity(i) } catch (e: Exception) { toast("Could not open this app") } }
+            return "OK"
+        }
+
+        /** Open any installed app by its visible name (voice command). */
+        @JavascriptInterface fun openAppByName(name: String): String {
+            val want = name.lowercase().replace(Regex("[^a-z0-9 ]"), "").trim()
+            if (want.isBlank()) return "NOTFOUND"
+            val main = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            val apps = try { packageManager.queryIntentActivities(main, 0) } catch (e: Exception) { emptyList() }
+            fun norm(x: String) = x.lowercase().replace(Regex("[^a-z0-9 ]"), "").trim()
+            val hit = apps.firstOrNull { norm(it.loadLabel(packageManager).toString()) == want }
+                ?: apps.firstOrNull { norm(it.loadLabel(packageManager).toString()).contains(want) }
+                ?: apps.firstOrNull { it.activityInfo.packageName.lowercase().contains(want.replace(" ", "")) }
+            if (hit == null) return "NOTFOUND"
+            val pkg = hit.activityInfo.packageName
+            val launch = packageManager.getLaunchIntentForPackage(pkg) ?: return "NOTFOUND"
+            runOnUiThread { try { startActivity(launch) } catch (e: Exception) { toast("Could not open $name") } }
+            return "OK:$pkg"
+        }
+
+        /** Open phone settings screens by voice command. */
+        @JavascriptInterface fun openSettings(kind: String): String {
+            val action = when (kind.lowercase()) {
+                "wifi", "wifisettings" -> android.provider.Settings.ACTION_WIFI_SETTINGS
+                "bluetooth" -> android.provider.Settings.ACTION_BLUETOOTH_SETTINGS
+                "sound" -> android.provider.Settings.ACTION_SOUND_SETTINGS
+                "display", "brightness" -> android.provider.Settings.ACTION_DISPLAY_SETTINGS
+                "notification", "notifications" -> android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS
+                "battery" -> android.provider.Settings.ACTION_BATTERY_SAVER_SETTINGS
+                "location" -> android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS
+                "assistant" -> { openAssistantSettings(); return "OK" }
+                "tts", "texttospeech" -> { openTtsSettings(); return "OK" }
+                "app" -> { openAppSettings(); return "OK" }
+                else -> android.provider.Settings.ACTION_SETTINGS
+            }
+            runOnUiThread {
+                try {
+                    val i = Intent(action)
+                    if (action == android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        i.putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
+                    startActivity(i)
+                } catch (e: Exception) {
+                    try { startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) }
+                    catch (e2: Exception) { toast("Could not open settings") }
+                }
+            }
+            return "OK"
+        }
+
+        @JavascriptInterface fun openUrl(url: String): String {
+            runOnUiThread {
+                try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
+                catch (e: Exception) { toast("Could not open link") }
+            }
+            return "OK"
+        }
+        @JavascriptInterface fun dialNumber(number: String): String {
+            runOnUiThread {
+                try { startActivity(Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:$number"))) }
+                catch (e: Exception) { toast("Could not open dialer") }
+            }
+            return "OK"
+        }
+        @JavascriptInterface fun openMaps(query: String): String {
+            runOnUiThread {
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW,
+                        android.net.Uri.parse("geo:0,0?q=" + android.net.Uri.encode(query))))
+                } catch (e: Exception) {
+                    try { startActivity(Intent(Intent.ACTION_VIEW,
+                        android.net.Uri.parse("https://www.google.com/maps/search/" + android.net.Uri.encode(query)))) }
+                    catch (e2: Exception) { toast("Could not open maps") }
+                }
+            }
+            return "OK"
+        }
+        @JavascriptInterface fun openCamera(): String {
+            runOnUiThread {
+                try { startActivity(Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE)) }
+                catch (e: Exception) { toast("Could not open camera") }
+            }
+            return "OK"
+        }
+
+        // ---- Voice: male/female presets + real phone voices + speed ----
+        @JavascriptInterface fun getVoices(): String {
+            val arr = JSONArray()
+            try {
+                tts?.voices?.sortedBy { it.name }?.forEach { v: Voice ->
+                    arr.put(JSONObject().put("name", v.name)
+                        .put("locale", v.locale?.toLanguageTag() ?: "")
+                        .put("quality", v.quality)
+                        .put("network", v.isNetworkConnectionRequired)
+                        .put("gender", voiceGenderOf(v)))
+                }
+            } catch (e: Exception) { }
+            return arr.toString()
+        }
+        @JavascriptInterface fun voiceInfo(): String {
+            val p = getSharedPreferences("settings", Context.MODE_PRIVATE)
+            return JSONObject()
+                .put("name", p.getString("voice_name", "") ?: "")
+                .put("pitch", p.getFloat("voice_pitch", 1.0f).toDouble())
+                .put("rate", p.getFloat("voice_rate", 0.95f).toDouble())
+                .put("gender", p.getString("voice_gender", "") ?: "")
+                .put("effectiveName", tts?.voice?.name ?: "")
+                .toString()
+        }
+        @JavascriptInterface fun setVoice(name: String, pitch: Double, rate: Double): String {
+            val picked = tts?.voices?.firstOrNull { it.name == name }
+            getSharedPreferences("settings", Context.MODE_PRIVATE).edit()
+                .putString("voice_name", name)
+                .putString("voice_gender", if (picked != null) voiceGenderOf(picked) else "")
+                .putFloat("voice_pitch", pitch.toFloat())
+                .putFloat("voice_rate", rate.toFloat()).apply()
+            runOnUiThread { applyVoiceSettings() }
+            return "Voice set"
+        }
+        /** Male/female: store gender, clear fixed voice so selection is
+         *  per-language (Hindi reply = Hindi gender voice, English = English),
+         *  with clearly separated pitch. Returns the selected voice name. */
+        @JavascriptInterface fun setVoiceGender(gender: String, pitch: Double, rate: Double): String {
+            val g = if (gender == "male") "male" else "female"
+            val p = if (g == "female") pitch.coerceAtLeast(1.12) else pitch.coerceAtMost(0.85)
+            getSharedPreferences("settings", Context.MODE_PRIVATE).edit()
+                .putString("voice_gender", g)
+                .putString("voice_name", "")
+                .putFloat("voice_pitch", p.toFloat())
+                .putFloat("voice_rate", rate.toFloat()).apply()
+            runOnUiThread { applyVoiceSettings() }
+            return selectVoice("hi")?.name ?: selectVoice("en")?.name ?: ""
+        }
+        @JavascriptInterface fun setVoicePitchRate(pitch: Double, rate: Double): String {
+            getSharedPreferences("settings", Context.MODE_PRIVATE).edit()
+                .putFloat("voice_pitch", pitch.toFloat())
+                .putFloat("voice_rate", rate.toFloat()).apply()
+            runOnUiThread { applyVoiceSettings() }
+            return "Voice set"
+        }
+        @JavascriptInterface fun testVoice() { testVoiceLang("en") }
+        @JavascriptInterface fun testVoiceLang(lang: String) {
+            runOnUiThread {
+                val l = if (lang == "hi") "hi" else "en"
+                selectVoice(l)?.let { tts?.voice = it }
+                tts?.language = if (l == "hi") Locale("hi", "IN") else Locale("en", "IN")
+                tts?.setPitch(effectivePitch())
+                val p = getSharedPreferences("settings", Context.MODE_PRIVATE)
+                tts?.setSpeechRate(p.getFloat("voice_rate", 0.95f))
+                val sample = if (l == "hi")
+                    "नमस्ते, मैं रेडब्लू एआई हूँ। यह मेरी आवाज़ है।"
+                else "Hello, I am RedBlue AI. This is my voice."
+                tts?.speak(sample, TextToSpeech.QUEUE_FLUSH, null, "test")
+            }
+        }
+        @JavascriptInterface fun openTtsSettings() {
+            runOnUiThread {
+                try { startActivity(Intent("com.android.settings.TTS_SETTINGS")) }
+                catch (e: Exception) {
+                    try { startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) }
+                    catch (e2: Exception) { toast("Could not open Text-to-Speech settings") }
+                }
+            }
+        }
+
+
+        // ---- Permissions: status + request + phone settings ----
+        @JavascriptInterface fun permissionStatus(): String {
+            fun granted(p: String) = checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
+            return JSONObject()
+                .put("mic", granted(android.Manifest.permission.RECORD_AUDIO))
+                .put("notifications", if (Build.VERSION.SDK_INT >= 33)
+                    granted(android.Manifest.permission.POST_NOTIFICATIONS) else true)
+                .put("biometric", granted(android.Manifest.permission.USE_BIOMETRIC))
+                .toString()
+        }
+        @JavascriptInterface fun requestPermission(name: String) {
+            runOnUiThread {
+                when (name) {
+                    "mic" -> requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 11)
+                    "notifications" -> if (Build.VERSION.SDK_INT >= 33)
+                        requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 12)
+                }
+            }
+        }
+        @JavascriptInterface fun openAppSettings() {
+            runOnUiThread {
+                try {
+                    startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                        .setData(android.net.Uri.parse("package:$packageName")))
+                } catch (e: Exception) { toast("Could not open settings") }
+            }
+        }
+
+
+        // ---- Voice assistant settings + Search ----
+        @JavascriptInterface fun openAssistantSettings() {
+            runOnUiThread {
+                val actions = listOf(
+                    "android.settings.VOICE_INPUT_SETTINGS",
+                    android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS,
+                    android.provider.Settings.ACTION_SETTINGS)
+                for (a in actions) {
+                    try { startActivity(Intent(a)); return@runOnUiThread }
+                    catch (e: Exception) { }
+                }
+                toast("Could not open assistant settings")
+            }
+        }
+        @JavascriptInterface fun webSearch(query: String) {
+            runOnUiThread {
+                try {
+                    startActivity(Intent(Intent.ACTION_WEB_SEARCH)
+                        .putExtra(android.app.SearchManager.QUERY, query))
+                } catch (e: Exception) {
+                    try {
+                        val url = "https://www.google.com/search?q=" +
+                            java.net.URLEncoder.encode(query, "UTF-8")
+                        startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+                    } catch (e2: Exception) { toast("Could not open search") }
+                }
+            }
+        }
+
+        @JavascriptInterface fun startListening(lang: String = "auto") {
+            runOnUiThread { tts?.stop()
+                if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
+                    != PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 7)
+                }
+                val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, when(lang){"english"->"en-IN";"hindi"->"hi-IN";else->"hi-IN"})
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, when(lang){"english"->"en-IN";else->"hi-IN"})
+                    putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak now…")
+                    if(lang.endsWith(":offline")) putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+                }
+                try { startActivityForResult(i, 42) }
+                catch (e: Exception) { toast("Voice input is not available on this phone") }
+            }
+        }
+
+        @JavascriptInterface fun speak(text: String) {
+            runOnUiThread {
+                val clean = cleanForSpeech(text).take(1500)
+                if (clean.isBlank()) return@runOnUiThread
+                val hindi = clean.any { it in '\u0900'..'\u097F' } ||
+                    Regex("\\b(hai|hain|karo|karna|bolo|nahi|aur|kya|yeh|mera|tum|aap|chahiye|ho gaya)\\b", RegexOption.IGNORE_CASE)
+                        .containsMatchIn(clean)
+                val lang = if (hindi) "hi" else "en"
+                // Gender-aware: Hindi text uses the Hindi male/female voice,
+                // English text the English male/female voice (selectVoice).
+                selectVoice(lang)?.let { tts?.voice = it }
+                tts?.language = if (hindi) Locale("hi", "IN") else Locale("en", "IN")
+                applyVoiceSettingsRatePitch()
+                val vol = getSharedPreferences("settings", Context.MODE_PRIVATE).getFloat("voice_volume", 1.0f)
+                val params = android.os.Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, vol) }
+                tts?.speak(clean, TextToSpeech.QUEUE_FLUSH, params, "reply")
+            }
+        }
+        @JavascriptInterface fun stopSpeaking() { tts?.stop() }
+        @JavascriptInterface fun setVoiceVolume(v: Double) {
+            getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putFloat("voice_volume", v.toFloat()).apply()
+        }
+
+        /** Pick a video/file (no storage permission) and share it to a social app. */
+        @JavascriptInterface fun pickFileAndShare(pkg: String, caption: String) {
+            pendingSharePkg = pkg; pendingShareCaption = caption
+            runOnUiThread {
+                val i = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                    putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("video/*", "image/*", "audio/*", "application/pdf", "text/plain"))
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+                }
+                try { startActivityForResult(i, 55) }
+                catch (e: Exception) { toast("File picker is not available on this phone") }
+            }
+        }
+
+        /** Background reminder notification (not background auto-posting). */
+        @JavascriptInterface fun setReminder(minutes: Int, title: String): String {
+            return try {
+                if (Build.VERSION.SDK_INT >= 33 &&
+                    checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                    runOnUiThread { requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 12) }
+                }
+                val am = getSystemService(Context.ALARM_SERVICE) as android.app.AlarmManager
+                val pi = android.app.PendingIntent.getBroadcast(
+                    this@MainActivity, 99,
+                    Intent(this@MainActivity, ReminderReceiver::class.java).putExtra("title", title),
+                    android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE)
+                val at = System.currentTimeMillis() + minutes.coerceAtLeast(1) * 60_000L
+                am.setAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, at, pi)
+                "Reminder set for $minutes minute(s). Notification permission may be asked."
+            } catch (e: Exception) { "Reminder failed: ${e.message}" }
+        }
+
+
+        @JavascriptInterface fun appVersion(): String = try {
+            val pi = packageManager.getPackageInfo(packageName, 0)
+            "v" + pi.versionName + " (" + (if (Build.VERSION.SDK_INT >= 28) pi.longVersionCode else pi.versionCode.toLong()) + ")"
+        } catch (e: Exception) { "unknown" }
+
+        @JavascriptInterface fun notifyProgress(title: String, msg: String) {
+            try {
+                if (Build.VERSION.SDK_INT >= 33 &&
+                    checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                    runOnUiThread { requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 12) }
+                }
+                val nm = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+                if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(
+                    android.app.NotificationChannel("redblue_updates", "RedBlue AI Updates",
+                        android.app.NotificationManager.IMPORTANCE_DEFAULT))
+                val open = android.app.PendingIntent.getActivity(this@MainActivity, 7,
+                    Intent(this@MainActivity, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE)
+                val n = android.app.Notification.Builder(this@MainActivity, "redblue_updates")
+                    .setSmallIcon(android.R.drawable.stat_sys_download)
+                    .setContentTitle(title).setContentText(msg)
+                    .setStyle(android.app.Notification.BigTextStyle().bigText(msg))
+                    .setContentIntent(open).setAutoCancel(true).build()
+                nm.notify(77, n)
+            } catch (e: Exception) { }
+        }
+
+        /** Download finished APK automatically; install screen opens on completion. */
+        @JavascriptInterface fun downloadAndInstall(url: String): String {
+            if (!url.startsWith("https://")) return "Download refused: only https APK URLs are allowed."
+            return try {
+                val dm = getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
+                val req = android.app.DownloadManager.Request(android.net.Uri.parse(url))
+                    .setTitle("RedBlue AI update")
+                    .setDescription("Downloading updated RedBlue AI APK")
+                    .setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                    .setMimeType("application/vnd.android.package-archive")
+                    .setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, "RedBlueAI-update.apk")
+                val id = dm.enqueue(req)
+                getSharedPreferences("update", Context.MODE_PRIVATE).edit().putLong("downloadId", id).apply()
+                "Download started in background. Android install screen will open automatically when it finishes."
+            } catch (e: Exception) { "Download could not start: ${e.message}" }
+        }
+
+        @JavascriptInterface fun downloadProgress(): String {
+            return try {
+                val id = getSharedPreferences("update", Context.MODE_PRIVATE).getLong("downloadId", -1L)
+                if (id < 0) return "FAILED: no download"
+                val dm = getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
+                val c = dm.query(android.app.DownloadManager.Query().setFilterById(id))
+                var out = "Downloading…"
+                if (c != null && c.moveToFirst()) {
+                    val status = c.getInt(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_STATUS))
+                    val done = c.getLong(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+                    val total = c.getLong(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+                    out = when (status) {
+                        android.app.DownloadManager.STATUS_SUCCESSFUL -> "DONE"
+                        android.app.DownloadManager.STATUS_FAILED -> "FAILED"
+                        else -> if (total > 0) "Downloading update: " + (done * 100 / total) + "%" else "Downloading update…"
+                    }
+                }
+                c?.close(); out
+            } catch (e: Exception) { "FAILED: ${e.message}" }
+        }
+
+        /**
+         * Social share — opens the installed app on the phone; the user taps Post.
+         * This does NOT do background auto-posting (platform API permission required).
+         * Empty pkg = system chooser (all apps).
+         */
+        @JavascriptInterface fun shareTo(pkg: String, text: String) {
+            runOnUiThread {
+                val i = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, text)
+                    if (pkg.isNotBlank()) setPackage(pkg)
+                }
+                try {
+                    if (pkg.isNotBlank()) startActivity(i)
+                    else startActivity(Intent.createChooser(i, "Post to…"))
+                } catch (e: Exception) {
+                    try {
+                        val any = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"; putExtra(Intent.EXTRA_TEXT, text)
+                        }
+                        startActivity(Intent.createChooser(any, "Post to…"))
+                    } catch (e2: Exception) { toast("This app was not found on your phone") }
+                }
+            }
+        }
+    }
+
+    private fun applyVoiceSettingsRatePitch() {
+        val p = getSharedPreferences("settings", Context.MODE_PRIVATE)
+        tts?.setPitch(effectivePitch())
+        tts?.setSpeechRate(p.getFloat("voice_rate", 0.95f))
+    }
+
+    /**
+     * Clean text for voice-over: symbols, emoji, markdown, links, code,
+     * bullet/table markers and decorative words will NOT be spoken.
+     * Only real words, numbers and sentence punctuation (. , ? !) remain.
+     */
+    private fun cleanForSpeech(text: String): String {
+        var t = text
+        // Skip code blocks / inline code completely
+        t = t.replace(Regex("(?s)```.*?```"), " ")
+        t = t.replace(Regex("`[^`]*`"), " ")
+        // Skip URLs, emails, file paths
+        t = t.replace(Regex("https?://\\S+|www\\.\\S+"), " ")
+        t = t.replace(Regex("[\\w.+-]+@[\\w-]+\\.[\\w.]+"), " ")
+        // Markdown images/links: keep only the label, not the address
+        t = t.replace(Regex("!?\\[([^\\]]*)\\]\\([^)]*\\)"), "$1")
+        // Skip HTML tags
+        t = t.replace(Regex("<[^>]+>"), " ")
+        // Line-start markers: heading #, quote >, bullet -, *, +, numbered list, checkbox
+        t = t.replace(Regex("(?m)^\\s{0,3}#{1,6}\\s*"), "")
+        t = t.replace(Regex("(?m)^\\s*>\\s?"), "")
+        t = t.replace(Regex("(?m)^\\s*[-*+•·▪◦]\\s+"), "")
+        t = t.replace(Regex("(?m)^\\s*\\d{1,3}[.)]\\s+"), "")
+        t = t.replace(Regex("\\[[ xX]\\]"), " ")
+        // Decorative lines --- === *** ___ ~~~
+        t = t.replace(Regex("(?m)^\\s*[-=*_~]{3,}\\s*$"), " ")
+        // Table pipes and separator row
+        t = t.replace(Regex("(?m)^\\s*\\|[\\s:|-]+\\|\\s*$"), " ")
+        t = t.replace("|", ", ")
+        // Skip emoji / pictographs / dingbats / variation selectors / ZWJ
+        t = t.replace(Regex("[\\u2600-\\u27BF\\u2300-\\u23FF\\u2B00-\\u2BFF\\u2190-\\u21FF\\u25A0-\\u25FF\\uFE0F\\u200D]"), " ")
+        t = t.replace(Regex("[\\uD83C-\\uDBFF][\\uDC00-\\uDFFF]"), " ")
+        // Say % and ₹ as words, not symbols
+        t = t.replace("%", " percent ")
+        t = t.replace("₹", " rupees ")
+        // Skip remaining symbols: # * _ ~ ^ = + < > \\ / @ $ % & brackets braces
+        // (the hashtag word and @name stay; only the symbol goes)
+        t = t.replace(Regex("[#*_~^=+<>\\\\/@$%&{}\\[\\]()|]"), " ")
+        // Decorative / UI words that should not be spoken
+        t = t.replace(Regex("(?i)\\b(share|copy|speak|stop|muted|speaking)\\s*[:：]"), " ")
+        // Decimal numbers: say "point", never a symbol
+        t = t.replace(Regex("(\\d)\\.(\\d)"), "$1 point $2")
+        // FINAL WHITELIST: only letters, marks, numbers, spaces and sentence
+        // pauses (. , ? !) survive. Every other symbol/emoji/mark is removed,
+        // so text-to-speech can never read a symbol aloud.
+        t = t.replace(Regex("[^\\p{L}\\p{M}\\p{N}\\s.,?!]"), " ")
+        // Collapse repeated punctuation, remove empty punctuation lines
+        t = t.replace(Regex("([.!?,;:])\\1+"), "$1")
+        t = t.replace(Regex("\\s+([,.!?;:])"), "$1")
+        t = t.replace(Regex("[ \t]+"), " ")
+        t = t.replace(Regex("\\n{2,}"), ". ")
+        t = t.replace(Regex("\\s+"), " ").trim()
+        t = t.trim('.', ',', ';', ':', '-', ' ')
+        return t
+    }
+
+    private fun js(code: String) { runOnUiThread { web.evaluateJavascript(code, null) } }
+    private fun toast(msg: String) { runOnUiThread { Toast.makeText(this, msg, Toast.LENGTH_SHORT).show() } }
+}
+
+/** API key encrypted with Android Keystore (AES-GCM) into SharedPreferences. */
+object KeyVault {
+    private const val ALIAS = "redblue_nara_key"
+    private const val PREF = "vault"
+
+    private fun secretKey(): SecretKey {
+        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (ks.getEntry(ALIAS, null) as? KeyStore.SecretKeyEntry)?.let { return it.secretKey }
+        val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        gen.init(
+            KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .build()
+        )
+        return gen.generateKey()
+    }
+
+    fun save(ctx: Context, plain: String) {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, secretKey())
+        val enc = cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
+        ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit()
+            .putString("iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
+            .putString("data", Base64.encodeToString(enc, Base64.NO_WRAP))
+            .apply()
+    }
+
+    fun load(ctx: Context): String? {
+        val p = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+        val iv = p.getString("iv", null) ?: return null
+        val data = p.getString("data", null) ?: return null
+        return try {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, secretKey(),
+                GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP)))
+            String(cipher.doFinal(Base64.decode(data, Base64.NO_WRAP)), Charsets.UTF_8)
+        } catch (e: Exception) { null }
+    }
+
+    fun clear(ctx: Context) {
+        ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().clear().apply()
+    }
+}
+
+
+/** Background reminder notification — opens the app; never auto-posts. */
+class ReminderReceiver : android.content.BroadcastReceiver() {
+    override fun onReceive(ctx: Context, intent: Intent) {
+        val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+        if (Build.VERSION.SDK_INT >= 26) {
+            nm.createNotificationChannel(android.app.NotificationChannel(
+                "redblue_reminders", "RedBlue AI Reminders", android.app.NotificationManager.IMPORTANCE_HIGH))
+        }
+        val open = android.app.PendingIntent.getActivity(ctx, 0,
+            Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE)
+        val n = android.app.Notification.Builder(ctx, "redblue_reminders")
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle(intent.getStringExtra("title") ?: "RedBlue AI reminder")
+            .setContentText("Open RedBlue AI to post / check. Tap to open.")
+            .setContentIntent(open).setAutoCancel(true).build()
+        try { nm.notify(99, n) } catch (e: Exception) { }
+    }
+}
