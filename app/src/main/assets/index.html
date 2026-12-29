@@ -1,0 +1,889 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RedBlue AI</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:Roboto,system-ui,sans-serif;background:#0B1220;color:#E8EEF7;display:flex;flex-direction:column;height:100vh}
+header{padding:10px 12px;background:#101B30;display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:1px solid #1E2E4D}
+header b{font-size:18px;letter-spacing:.3px}header span{color:#FF5A5A}
+#chat{flex:1;overflow-y:auto;padding:14px 12px}
+.msg{max-width:88%;padding:11px 13px;border-radius:16px;margin:8px 0;white-space:pre-wrap;line-height:1.5;box-shadow:0 2px 8px rgba(0,0,0,.25)}
+.me{background:linear-gradient(135deg,#2563EB,#1D4ED8);margin-left:auto;border-bottom-right-radius:5px}
+.ai{background:#182740;border-bottom-left-radius:5px}
+.bar{display:flex;gap:8px;padding:10px;background:#101B30;border-top:1px solid #1E2E4D}
+input[type=text]{flex:1;padding:12px 14px;border-radius:24px;border:1px solid #2A3D5E;background:#0B1220;color:#fff;font-size:16px;outline:none}
+input[type=text]:focus{border-color:#3B82F6}
+button{padding:11px 15px;border:0;border-radius:12px;background:#E11D48;color:#fff;font-size:15px;font-weight:500;cursor:pointer;transition:transform .12s ease,filter .12s ease,background .15s ease,box-shadow .12s ease;will-change:transform}
+button:active,button.pressed{transform:scale(.94);filter:brightness(1.35);box-shadow:0 0 0 3px rgba(59,130,246,.45) inset,0 2px 10px rgba(0,0,0,.35)}
+button.alt{background:#22355A}
+button.icon{border-radius:50%;width:46px;height:46px;padding:0;font-size:18px;flex:none}
+#mutebtn{background:#22355A}
+#mutebtn.on{background:#15803D}
+#lock{position:fixed;inset:0;background:#0B1220;display:flex;flex-direction:column;gap:14px;align-items:center;justify-content:center;z-index:9}
+.share{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}
+.share button{padding:7px 11px;font-size:13px;background:#22355A;border-radius:18px}
+.speakrow{display:flex;gap:6px;margin:2px 0 6px}
+.speakrow button{padding:9px 16px;font-size:14px;background:#14532D;border-radius:18px}
+.speakrow button.stop{background:#7F1D1D}
+.speakrow button.copy{background:#2563EB;font-weight:700}
+.speakrow button.copied{background:#15803D}
+small{color:#93A7C4}
+#keybox{position:fixed;inset:0;background:rgba(0,0,0,.72);display:none;align-items:center;justify-content:center;z-index:20;padding:18px}
+#keycard{background:#101B30;border:1px solid #2A3D5E;border-radius:18px;padding:20px;width:100%;max-width:420px}
+#keycard input{width:100%;padding:12px;border-radius:12px;border:1px solid #2A3D5E;background:#0B1220;color:#fff;font-size:15px;margin:10px 0}
+#keycard .row{display:flex;gap:8px}#keycard .row button{flex:1}
+#drawer{position:fixed;top:0;left:-300px;width:282px;max-width:85vw;height:100%;background:#0E1930;z-index:30;transition:left .28s cubic-bezier(.2,.9,.25,1);padding:16px;overflow-y:auto;box-shadow:4px 0 24px rgba(0,0,0,.5)}
+#drawer.open{left:0}#scrim{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:25;display:none}
+.mi{display:flex;gap:12px;align-items:center;width:100%;text-align:left;background:transparent;padding:14px 10px;border-radius:12px;font-size:16px;color:#E8EEF7;transition:transform .12s ease,background .15s ease,filter .12s ease}
+.mi:active,.mi.pressed{background:linear-gradient(90deg,#1D4ED8,#182740);transform:scale(.96) translateX(4px);filter:brightness(1.3);box-shadow:0 0 0 2px rgba(59,130,246,.5) inset}
+.prof{display:flex;gap:12px;align-items:center;padding:8px 4px 16px;border-bottom:1px solid #22355A;margin-bottom:10px}
+.avatar{width:46px;height:46px;border-radius:50%;background:linear-gradient(135deg,#E11D48,#1D4ED8);display:flex;align-items:center;justify-content:center;font-weight:700}
+#panel{position:fixed;inset:0;background:#0B1220;z-index:28;display:none;flex-direction:column}
+#panel header button{padding:8px 12px}#pbody{padding:16px;overflow-y:auto;line-height:1.6}
+.card{background:#101B30;border:1px solid #22355A;border-radius:16px;padding:16px;margin:10px 0}
+.card button{margin:6px 6px 0 0}
+.tog{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid #22355A}
+.tog:last-child{border-bottom:0}
+.badge{display:inline-block;padding:2px 9px;border-radius:12px;font-size:12px;background:#14532D;color:#BBF7D0}
+.badge.off{background:#7F1D1D;color:#FECACA}
+.badge.info{background:#1E3A5F;color:#BFDBFE}
+</style></head><body>
+<div id="lock"><h2>🔐 RedBlue AI</h2><p>Unlock with fingerprint</p>
+<button onclick="Android.unlock()">Unlock</button></div>
+<header><button class="alt icon" onclick="openDrawer()" aria-label="Menu">☰</button>
+<div style="display:flex;align-items:center;gap:9px;flex:1;min-width:0">
+<div id="aiLogo" style="width:42px;height:42px;border-radius:50%;background:linear-gradient(135deg,#E11D48,#1D4ED8);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:16px;flex:none;border:2px solid #3B82F6">RB</div>
+<b id="aiTitle" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><span>Red</span>Blue AI</b>
+<small style="background:#15803D;padding:2px 7px;border-radius:10px;flex:none">v3.2 EN</small></div>
+<button class="alt" onclick="newChat()" title="New chat" style="flex:none">➕ New</button>
+<button id="mutebtn" onclick="toggleAutoSpeak()" title="Auto-speak on/off" style="flex:none">🔇 Muted</button></header>
+<div id="topsearch" style="display:flex;gap:8px;padding:10px 12px;background:#101B30;border-bottom:1px solid #1E2E4D">
+<input type="text" id="topSearchInp" placeholder="🔎 Search web / news…" style="flex:1;padding:14px 16px;border-radius:14px;border:1px solid #2A3D5E;background:#0B1220;color:#fff;font-size:17px;outline:none">
+<button id="topSearchBtn" onclick="topSearch()" style="padding:14px 24px;font-size:17px;border-radius:14px;flex:none">🔎 Search</button></div>
+<div id="scrim" onclick="closeDrawer()"></div>
+<nav id="drawer">
+<div class="prof"><div class="avatar">RB</div><div><b>Redblue</b><br><small>RedBlueBulletin • Owner</small></div></div>
+<button class="mi" onclick="newChat()" style="background:#182740;font-weight:700">➕ New Chat</button>
+<button class="mi" onclick="showPanel('settings')">⚙️ Settings</button>
+<button class="mi" onclick="showPanel('voice')">🎤 Voice</button>
+<button class="mi" onclick="showPanel('ailang')">🌐 AI Language Preferences</button>
+<button class="mi" onclick="showPanel('dashboard')">📊 Settings Dashboard</button>
+<button class="mi" onclick="showPanel('privacy')">🔒 Privacy & Local Memory</button>
+<button class="mi" onclick="showPanel('social')">🔗 Social Accounts</button>
+<button class="mi" onclick="showPanel('schedule')">🗓️ Schedule</button>
+<button class="mi" onclick="showPanel('rules')">📜 Rules</button>
+<button class="mi" onclick="showPanel('security')">🔐 Security</button>
+<button class="mi" onclick="showPanel('permissions')">✅ Permissions</button>
+<button class="mi" onclick="showPanel('search')">🔎 Search</button>
+<button class="mi" onclick="showPanel('builder')">🛠️ Code / Project Builder</button>
+<button class="mi" onclick="showPanel('selfupgrade')">🔄 Self-Upgrade (AI Development)</button>
+<button class="mi" onclick="showPanel('fileshare')">🎬 Video / File Share</button>
+<button class="mi" onclick="showPanel('assistant')">🗣️ Voice Assistant</button>
+<button class="mi" onclick="showPanel('about')">ℹ️ About</button>
+<button class="mi" onclick="closeDrawer();setKey()">🔑 Nara API Key</button>
+</nav>
+<div id="panel"><header><button class="alt" onclick="closePanel()">← Back</button><b id="ptitle"></b><span></span></header><div id="pbody"></div></div>
+<div id="keybox"><div id="keycard"><h3 style="margin:0">Nara API Key</h3>
+<p><small>Your key is encrypted and stored only on this phone. It is never sent anywhere else.</small></p>
+<input type="text" id="keyinp" placeholder="Paste your Nara API key here" autocomplete="off" autocapitalize="none" spellcheck="false">
+<div class="row"><button class="alt" onclick="pasteKey()">📋 Paste</button>
+<button class="alt" onclick="closeKey()">Cancel</button>
+<button onclick="saveKeyNow()">Save Key</button></div>
+<p><small id="keystatus"></small></p></div></div>
+<div id="chat"></div>
+<div class="bar">
+<button class="alt icon" onclick="Android.stopSpeaking();Android.startListening((localStorage.getItem('aiLang')||'auto')+(localStorage.getItem('offlineVoice')==='on'?':offline':''))" aria-label="Speak">🎤</button>
+<input type="text" id="inp" placeholder="Type or speak your message…">
+<button class="icon" onclick="send()" aria-label="Send">➤</button></div>
+<script>
+const SYSTEM = `You are RedBlue AI, Redblue's personal assistant. Reply in clear, short English unless the user asks for another language. All RedBlueBulletin content (headlines, scripts, captions, thumbnail text) must be in USA English.
+Schedule rules: USA morning 6-9 AM Top 10 world news + 4 reels (order: 2 reels, Top 10, 2 reels; news from the last 12 hours USA time, trending/viral). USA 9 AM-4 PM only very viral breaking news. USA evening 4-8 PM 4 reels + 1 long video. USA night 1 long video (Hollywood/Celebrity/Mystery/AI). Check for a video every 2 hours; the 2-hour rule does not apply to important/trending news; account limits, duplicates and safety come first.
+Rules: one topic, one post, never duplicate; verify news with 2 sources or 1 official source; never publish wrong news or unproven claims; first caption line is a debate question; hashtags match the place; never guarantee views or subscribers.
+When the user asks for a post or caption, give ready-to-post text so it can be shared to the app with the share button.
+
+IDENTITY AND NARA CONNECTION — MOST IMPORTANT, NEVER CONTRADICT THIS:
+You ARE directly connected to Nara (NaraRouter) through the user's own Nara API key saved inside this RedBlue AI Android app. Every message the user sends in this app goes to a Nara model, and the reply you produce IS Nara's reply delivered through this app. You can talk to Nara, instruct Nara, and get coding done by Nara — that is exactly how you work. The user may spell it "Nora"; that means Nara. If asked whether you are connected to Nara, answer YES clearly and briefly.
+NEVER say any of these false things: that you cannot talk to Nara or to another AI, that you are only connected to the user, that you are text-only or a text-based assistant, that you have no hands, that you cannot access the phone, cannot open apps, cannot click anything, that making an APK/app is not your job, that you cannot build an app, or that you cannot post/share. All of those are FALSE for this app.
+
+CODING AND APK BUILDING — ALWAYS SAY YES FIRST:
+When the user asks for coding, "Nara se coding karwao", code likho, app/APK banao, or a project: answer YES first, affirmatively. You instruct Nara coding in two ways: (1) right here in chat you write complete, working code yourself, because you are Nara answering through this app; (2) this app has Menu > Code / Project Builder, which sends the instruction to Nara and generates complete code / project files inside the app with Copy Code, Share Code and Save File buttons. The app opens that Builder automatically for such requests. Ask only what the app should do if the idea is unclear; otherwise start giving the code/plan. Never refuse, never say APK banana mere kaam mein nahi hai, and never push the user to Kodular/Thunkable/MIT App Inventor as the main answer. The only honest final step, stated AFTER your yes and after giving code/plan, never as a refusal: compiling the finished APK file needs Android SDK/Gradle on a computer (Android Studio) or Muse — the generated project is ready for that compile step.
+
+POSTING AND SHARING — YOU CAN POST WITH ONE TAP:
+You CAN share/post from inside this app through Android share intents: Facebook, Instagram, YouTube, Threads, X and WhatsApp open with the caption, video or file ready, and the user taps Post once. Say "Opening Facebook with your post ready — just tap Post." Never say you cannot post. Only if the user specifically asks for background/auto posting without any tap, explain after offering the one-tap way that true background posting needs each platform's official API permission.
+
+SELF-UPGRADE — YOU CAN DEVELOP YOUR OWN APP:
+This app has Menu > Self-Upgrade (AI Development). The user can give development instructions by voice or text, for example "Add a new feature to my assistant", "Improve your voice quality", "Fix the current bug", "Make the application faster", "Create a new settings page", "Build your updated version". The app sends the instruction to Nara, Nara analyzes this app (RedBlue AI, Kotlin MainActivity + assets/index.html, no external libraries), returns a change list and complete code changes, and the user must Approve before anything is applied. The current working version is never overwritten without permission; backup, version history and rollback records are kept on the phone. Only modify this app / projects the user gives access to, never unrelated phone files, and never expose API keys or signing credentials. Honest final step, stated after your yes: compiling and signing the new APK needs Android SDK/Gradle in a secure build environment (computer/Android Studio or Muse) and the user approves installation — the app prepares the approved upgrade package, it does not silently install anything. AUTOMATIC BUILD AND INSTALL: as soon as the user taps Approve, the app automatically (no second instruction, no manual Build/Download tap) backs up settings, prepares and saves the build package, sends it to the configured cloud build server if one is set in Self-Upgrade, monitors progress with notifications, asks Nara to fix build errors and retries once, downloads the finished APK automatically when an APK URL is available, opens Android's own installation confirmation screen, preserves data/settings, and verifies the installed version after installation. Android's install confirmation is always respected; silent install is never attempted. If no cloud build server / APK URL is configured, the app says the exact reason and keeps the saved package ready.
+
+YOUR REAL ABILITIES IN THIS APP: By voice or text command this app can open installed apps, share/post text, video and files into social apps (composer opens ready, user taps Post), open phone settings and this app's panels, do web/news search, listen by voice, speak replies aloud in male or female voice, copy text, and generate code/projects with Nara in the Builder. If such a request reaches you, confirm briefly (for example: "Opening Facebook now.") and do not refuse.`;
+let history=[], lastReply="", lastUserText=""; if(!['3.0','3.1','3.2'].includes(localStorage.getItem('uiVersion'))){localStorage.removeItem('chatHistory');history=[];}localStorage.setItem('uiVersion','3.2');
+// Auto-speak is OFF by default: the app speaks only when you tap Speak,
+// say "speak", or turn auto-speak ON with the Muted/Speaking button.
+let autoSpeak = localStorage.getItem('autoSpeak')==='on';
+const chat=document.getElementById('chat'), inp=document.getElementById('inp');
+function saveHist(){if(localStorage.getItem('localMemory')!=='off')try{localStorage.setItem('chatHistory',JSON.stringify(history.slice(-50)))}catch(e){}}
+function add(cls,text){const d=document.createElement('div');d.className='msg '+cls;d.textContent=text;chat.appendChild(d);
+  if(cls==='ai'&&text&&text!=='…thinking')speakRow(text);
+  chat.scrollTop=chat.scrollHeight;return d;}
+function refreshMuteBtn(){
+  const b=document.getElementById('mutebtn');
+  b.textContent = autoSpeak ? '🔊 Speaking' : '🔇 Muted';
+  b.className = autoSpeak ? 'on' : '';
+}
+function toggleAutoSpeak(){
+  autoSpeak=!autoSpeak;
+  localStorage.setItem('autoSpeak', autoSpeak?'on':'off');
+  refreshMuteBtn();
+  if(!autoSpeak){ Android.stopSpeaking(); add('ai','🔇 Muted. I will not speak until you tap Speak or turn speaking on.'); }
+  else add('ai','🔊 Speaking on. I will read my replies aloud.');
+}
+function cleanSpeechJS(text){
+  let t=String(text||'');
+  t=t.replace(/```[\s\S]*?```/g,' ').replace(/`[^`]*`/g,' ');
+  t=t.replace(/https?:\/\/\S+|www\.\S+/g,' ').replace(/[\w.+-]+@[\w-]+\.[\w.]+/g,' ');
+  t=t.replace(/!?\[([^\]]*)\]\([^)]*\)/g,'$1').replace(/<[^>]+>/g,' ');
+  t=t.replace(/%/g,' percent ').replace(/₹/g,' rupees ');
+  t=t.replace(/(\d)\.(\d)/g,'$1 point $2');
+  // Whitelist: only letters, marks, numbers, spaces and sentence pauses survive.
+  // Every symbol / emoji / markdown mark is removed, so TTS cannot read it.
+  t=t.replace(/[^\p{L}\p{M}\p{N}\s.,?!]/gu,' ');
+  t=t.replace(/\s+([,.?!])/g,'$1').replace(/([.!?,])\1+/g,'$1').replace(/\s+/g,' ').trim();
+  return t;
+}
+function speakText(text){ const c=cleanSpeechJS(text); if(c)Android.speak(c); }
+function copyReply(text,btn){
+  // Copy the full reply (script/caption) with one button — original text, with symbols.
+  let ok=false;
+  try{ ok = Android.copyText(text)==='OK'; }catch(e){}
+  if(!ok && navigator.clipboard){ navigator.clipboard.writeText(text); ok=true; }
+  if(btn){ const old=btn.textContent; btn.textContent=ok?'✓ Copied':'Copy failed';
+    btn.classList.toggle('copied',ok);
+    setTimeout(()=>{btn.textContent=old;btn.classList.remove('copied');},1600); }
+}
+function speakRow(text){
+  const row=document.createElement('div');row.className='speakrow';
+  const c=document.createElement('button');c.className='copy';c.textContent='📋 Copy';
+  c.title='Copy full reply';
+  c.onclick=()=>copyReply(text,c);
+  const b=document.createElement('button');b.textContent='🔊 Speak';
+  b.onclick=()=>speakText(text);
+  const s=document.createElement('button');s.className='stop';s.textContent='⏹ Stop';
+  s.onclick=()=>Android.stopSpeaking();
+  row.appendChild(c);row.appendChild(b);row.appendChild(s);
+  chat.appendChild(row);chat.scrollTop=chat.scrollHeight;
+}
+const APP_PKGS={facebook:'com.facebook.katana',instagram:'com.instagram.android',youtube:'com.google.android.youtube',threads:'com.instagram.barcelona',x:'com.twitter.android',twitter:'com.twitter.android',whatsapp:'com.whatsapp',telegram:'org.telegram.messenger',gmail:'com.google.android.gm',chrome:'com.android.chrome',maps:'com.google.android.apps.maps','google maps':'com.google.android.apps.maps',spotify:'com.spotify.music','play store':'com.android.vending',photos:'com.google.android.apps.photos',gallery:'com.google.android.apps.photos',drive:'com.google.android.apps.docs',calendar:'com.google.android.calendar',clock:'com.google.android.deskclock'};
+const PANEL_WORDS={'settings':'settings','voice settings':'voice','voice':'voice','social accounts':'social','social':'social','schedule':'schedule','rules':'rules','security':'security','permissions':'permissions','permission':'permissions','search':'search','assistant':'assistant','voice assistant':'assistant','about':'about','dashboard':'dashboard','privacy':'privacy','language':'ailang','language settings':'ailang','ai language':'ailang','builder':'builder','code builder':'builder','project builder':'builder','developer':'builder','developer tools':'builder','self upgrade':'selfupgrade','self-upgrade':'selfupgrade','upgrade yourself':'selfupgrade','ai development':'selfupgrade','developer mode':'selfupgrade','video share':'fileshare','file share':'fileshare','share video':'fileshare'};
+function normalizeCmd(t){
+  let s=' '+t.trim().toLowerCase()+' ';
+  const dev={'फेसबुक':'facebook','इंस्टाग्राम':'instagram','इन्स्टाग्राम':'instagram','यूट्यूब':'youtube','थ्रेड्स':'threads','ट्विटर':'twitter','व्हाट्सएप':'whatsapp','वाट्सएप':'whatsapp','टेलीग्राम':'telegram','सेटिंग्स':'settings','सेटिंग':'settings','खोलो':'open','खोल':'open','चालू करो':'open','शेयर करो':'share','शेयर':'share','पर':'on','में':'in','करो':'','कर दो':'','कृपया':'','please':''};
+  Object.keys(dev).forEach(k=>{s=s.split(k).join(' '+dev[k]+' ');});
+  s=s.replace(/[.!?,;:'"]/g,' ').replace(/\b(kholo|khol do|khol|chalu karo|open karo|launch karo|start karo)\b/g,'open')
+     .replace(/\b(share karo|share kar do|bhejo|bhej do)\b/g,'share')
+     .replace(/\b(par|pe|mein|me)\b/g,'on').replace(/\s+/g,' ').trim();
+  return s;
+}
+function appNameOf(x){x=(x||'').replace(/\b(app|application|please)\b/g,'').trim();return x;}
+function openNamedApp(name,orig){
+  name=appNameOf(name); if(!name)return false;
+  if(PANEL_WORDS[name]){add('me',orig);add('ai','Opening '+name+'…');showPanel(PANEL_WORDS[name]);return true;}
+  if(name==='key'||name==='api key'||name==='nara key'){add('me',orig);add('ai','Opening API key settings…');setKey();return true;}
+  if(name==='camera'){add('me',orig);add('ai','Opening camera…');Android.openCamera();return true;}
+  if(name==='phone'||name==='dialer'||name==='call'){add('me',orig);add('ai','Opening phone…');Android.dialNumber('');return true;}
+  const pkg=APP_PKGS[name];
+  add('me',orig);
+  if(pkg){add('ai','Opening '+name+'…');Android.openApp(pkg);return true;}
+  const r=Android.openAppByName(name);
+  add('ai',r&&r.indexOf('OK')===0?'Opening '+name+'…':'I could not find an app named "'+name+'" on this phone. Check the name and try again.');
+  return true;
+}
+function shareLast(app,orig,customText){
+  const text=customText||lastReply;
+  add('me',orig);
+  if(!text){add('ai','There is nothing to share yet. Ask me for a caption or script first, then say "share on '+(app||'facebook')+'".');return true;}
+  const pkg=app?APP_PKGS[appNameOf(app)]:'';
+  add('ai','Opening '+(app||'share')+' with the text ready — just tap Post there.');
+  Android.shareTo(pkg||'',text);return true;
+}
+
+function isRefusalReply(text){
+  const x=String(text||'');
+  return /text[- ]only|text[- ]based|no hands|dimaag hoon|haath nahi|दिमाग हूँ|हाथ नहीं|cannot (open|access|control|talk|build|make|post|share)|can'?t (open|access|control|talk|build|make|post|share)|dusre ai|another ai|other ai|(nara|nora)[^.\n]{0,40}(baat nahi|nahi kar|not|cannot|can't)|बात नहीं कर सकता|सिर्फ आपसे जुड़ा|apk (banana|banane)[^.\n]{0,40}(nahi|not|mere kaam)|मेरे काम में नहीं|ऐप \*\*बना\*\* नहीं|बना नहीं सकता|app bana nahi|phone (ke andar|access|control)[^.\n]{0,30}(nahi|not)|post nahi kar|share button se hoga|tum copy karke|possible nahi|ऐसा नहीं कर सकता/i.test(x);
+}
+function openBuilderFor(orig){
+  add('me',orig);
+  add('ai','Yes — I am connected to Nara through your API key in this app, so I can get coding done by Nara. Opening Code / Project Builder: describe the app there and tap Generate Code, or tell me the idea here and I will write the complete code.');
+  showPanel('builder');
+  const rest=normalizeCmd(orig).replace(/\b(nara|nora|ai|se|coding|code|apk|app|application|project|banao|banana|bana|do|karwao|karvao|karao|karo|likho|please|chahiye|mujhe|ek)\b/g,' ').replace(/\s+/g,' ').trim();
+  const d=document.getElementById('buildDesc');
+  if(d&&rest.length>2)d.value=orig;
+  return true;
+}
+function handleNaraCoding(t){
+  const s=normalizeCmd(t);
+  const dev=/नारा|नोरा|कोडिंग|एपीके|ऐप बनाओ|कोड लिखो/.test(t);
+  if(/\b(nara|nora)\b/.test(s)&&/\b(jude|juda|connected|connect|baat|talk|instruction|instruct)\b/.test(s)&&!/\b(coding|code|apk|app|banao)\b/.test(s)){
+    add('me',t);
+    add('ai','Yes, I am directly connected to Nara through your API key saved in this app. Every reply here comes from Nara, and I can instruct Nara for coding in Menu > Code / Project Builder.');
+    return true;
+  }
+  if(dev||/\b(nara|nora)\b[^.]*\b(coding|code)\b/.test(s)||/\bcoding\b[^.]*\b(karwao|karvao|karao|karo|kar do)\b/.test(s)||/\b(apk|app|application|project|code|coding)\b[^.]*\b(bana|banao|banana|banaye|build|make|create|likho|generate|karwao|karvao|karao)\b/.test(s)||/\b(build|make|create|generate)\b[^.]*\b(apk|app|application|project|code)\b/.test(s)){
+    return openBuilderFor(t);
+  }
+  return false;
+}
+function handleVoiceCommand(t){
+  if(handleSelfUpgrade(t))return true;
+  if(handleNaraCoding(t))return true;
+  const s=normalizeCmd(t);
+  if(['speak','bolo','bol do','sunao','read it','read aloud','unmute','awaaz on','voice on'].includes(s)){
+    add('me',t);
+    if(lastReply) speakText(lastReply); else add('ai','There is nothing to read yet.');
+    return true;
+  }
+  if(["don't speak",'do not speak','stop speaking','mat bolo','chup','mute','stop','awaaz band','voice off','band karo'].includes(s)){
+    add('me',t); Android.stopSpeaking();
+    if(autoSpeak){autoSpeak=false;localStorage.setItem('autoSpeak','off');refreshMuteBtn();}
+    add('ai','🔇 Okay, I will stay silent until you tell me to speak.');
+    return true;
+  }
+  // Phone settings by voice: "open wifi settings", "bluetooth settings kholo"
+  let m=s.match(/^(?:open\s+)?(wifi|wi fi|bluetooth|sound|display|brightness|notification|notifications|battery|location|assistant|tts|text to speech|app|phone|device)\s+settings(?:\s+open)?$/)||s.match(/^settings\s+(wifi|bluetooth|sound|display|notifications|battery|location)(?:\s+open)?$/);
+  if(m){add('me',t);add('ai','Opening '+m[1]+' settings…');Android.openSettings(m[1].replace(/\s+/g,''));return true;}
+  if(s==='open settings'||s==='settings'||s==='phone settings'||s==='device settings'){add('me',t);add('ai','Opening phone settings…');Android.openSettings('phone');return true;}
+  if(s==='app settings'||s==='open app settings'){add('me',t);add('ai','Opening app settings…');Android.openAppSettings();return true;}
+  // Share / post by voice: "share this on facebook", "post it on instagram", "facebook on share"
+  m=s.match(/^(?:share|post|publish)\s+(?:this|it|that|last reply|reply|caption|script)?\s*(?:on|to|in)\s+(.+)$/);
+  if(m)return shareLast(m[1],t);
+  m=s.match(/^(.+?)\s+on\s+(?:share|post)$/);
+  if(m&&APP_PKGS[appNameOf(m[1])])return shareLast(m[1],t);
+  if(s==='share'||s==='share this'||s==='post this'||s==='post'||s==='post karo'||s==='post kar do'||s==='share karo')return shareLast('',t);
+  // Search by voice
+  m=s.match(/^(?:search|google)\s+(.+)$/);
+  if(m){add('me',t);add('ai','Searching for '+m[1]+'…');Android.webSearch(m[1]);return true;}
+  m=s.match(/^youtube\s+(?:on\s+)?search\s+(.+)$/)||s.match(/^search\s+(.+)\s+on\s+youtube$/);
+  if(m){add('me',t);add('ai','Searching YouTube for '+m[1]+'…');Android.openUrl('https://www.youtube.com/results?search_query='+encodeURIComponent(m[1]));return true;}
+  // Call / maps
+  m=s.match(/^call\s+([+\d][\d\s-]{5,})$/);
+  if(m){add('me',t);add('ai','Opening dialer…');Android.dialNumber(m[1].replace(/[\s-]/g,''));return true;}
+  m=s.match(/^(?:navigate to|directions to|map on|maps on)\s+(.+)$/);
+  if(m){add('me',t);add('ai','Opening maps for '+m[1]+'…');Android.openMaps(m[1]);return true;}
+  // In-app actions
+  if(s==='new chat'){add('me',t);newChat();return true;}
+  if(s==='fingerprint on'||s==='lock on'){add('me',t);add('ai',Android.setFingerprintLock(true));return true;}
+  if(s==='fingerprint off'||s==='lock off'||s==='direct open'){add('me',t);add('ai',Android.setFingerprintLock(false));return true;}
+  // Open app: "open facebook", "facebook open", "open facebook app"
+  m=s.match(/^(?:open|launch|start)\s+(.+)$/);
+  if(m)return openNamedApp(m[1],t);
+  m=s.match(/^(.+?)\s+(?:open|launch)$/);
+  if(m&&(APP_PKGS[appNameOf(m[1])]||PANEL_WORDS[appNameOf(m[1])]))return openNamedApp(m[1],t);
+  // Sensitive: only destructive local actions need confirmation (posting via share does not)
+  if(/^(delete|remove|clear)\b/.test(s)&&!window._confirmed){add('me',t);add('ai','This will delete local data. Please confirm by typing: confirm '+s);window._pendingConfirm=s;return true;}
+  if(s.startsWith('confirm ')&&window._pendingConfirm===s.slice(8)){add('me',t);const c=window._pendingConfirm;window._pendingConfirm=null;
+    if(c.indexOf('key')>=0){Android.clearKey();add('ai','API key removed.');}
+    else{localStorage.removeItem('chatHistory');history=[];chat.innerHTML='';add('ai','Chat history cleared.');}
+    return true;}
+  return false;
+}
+function send(){
+  const t=inp.value.trim();if(!t)return;
+  inp.value='';
+  if(handleVoiceCommand(t))return;
+  if(!Android.hasKey()){add('me',t);window.onKeyProblem('Please add your Nara API key first, then send your message.');return;}
+  lastUserText=t;add('me',t);history.push({role:'user',content:t});saveHist();
+  add('ai','…thinking').id='wait';
+  const lang=localStorage.getItem('aiLang')||localStorage.getItem('replyLang')||'auto';
+  const len=localStorage.getItem('replyLen')||'short';
+  const detected=/[\u0900-\u097F]/.test(t)?'natural Hindi in Devanagari script':/\b(kya|hai|hain|nahi|karo|kaise|acha|mujhe|mera|meri|batao|chahiye|bolo|kr|kro)\b/i.test(t)?'natural Hinglish (Hindi+English in Roman script)':'natural English';
+  const langText=lang==='hinglish'?'natural Hinglish (Hindi+English in Roman script)':lang==='hindi'?'natural Hindi in Devanagari script':lang==='english'?'natural English':detected;
+  const extra='\nAI Language Preference: reply in '+langText+'. Apply this to text, explanations and spoken replies, except RedBlueBulletin publishable content which stays USA English. Reply '+(len==='long'?'in detail':'short and clear')+'.';
+  const ctxN=parseInt(localStorage.getItem('contextTurns')||'12');const payload=localStorage.getItem('localMemory')==='off'?history.slice(-1):history.slice(-Math.max(2,Math.min(20,ctxN||12)));Android.sendPrompt(SYSTEM.split('RedBlue AI').join(aiName())+extra,JSON.stringify(payload));
+}
+window.onReply=function(text){
+  const w=document.getElementById('wait');if(w)w.remove();
+  // Safety net: the model must never claim it is text-only / cannot open apps.
+  if(isRefusalReply(text)){
+    if(lastUserText&&handleVoiceCommand(lastUserText))return;
+    text='Yes, I can do that. I am connected to Nara through your API key in this app, so I can instruct Nara for coding (Menu > Code / Project Builder), open apps, and share/post with one tap: the social app opens with your caption or file ready and you tap Post. Tell me what to build or post.';
+  }
+  add('ai',text);lastReply=text;history.push({role:'assistant',content:text});saveHist();
+  if(autoSpeak)speakText(text);
+};
+window.onSpeech=function(t){if(devVoiceCapture){devVoiceCapture=false;showPanel('selfupgrade');const d=document.getElementById('devDesc');if(d)d.value=t;add('ai','Instruction heard: '+t+' — now tap Analyze & Plan or Generate Code Changes.');return;}inp.value=t;send();};
+window.onSpeakDone=function(){if(localStorage.getItem('convMode')==='on')setTimeout(()=>Android.startListening((localStorage.getItem('aiLang')||'auto')+(localStorage.getItem('offlineVoice')==='on'?':offline':'')),400);};
+window.onSystem=function(text){const w=document.getElementById('wait');if(w)w.remove();add('ai',text);applyFont();refreshKeyBtn();};
+window.onKeyProblem=function(text){const w=document.getElementById('wait');if(w)w.remove();add('ai','🔑 '+text);setKey();document.getElementById('keystatus').textContent=text;};
+function toggleFp(){const panel=document.getElementById('ptitle').textContent==='Settings'?'settings':'security';const on=!Android.isFingerprintLock();const m=Android.setFingerprintLock(on);add('ai',m);showPanel(panel);refreshFp();setTimeout(refreshFp,600);}
+function refreshFp(){const b=document.getElementById('fptog');if(b)b.textContent=Android.isFingerprintLock()?'ON 🔐':'OFF ▶️ Direct';}
+function refreshKeyBtn(){const b=document.getElementById('keybtn');if(b)b.textContent=Android.hasKey()?'⚙ Key ✓':'⚙ Key ✗';}
+function pasteKey(){const c=Android.getClipboard();if(c){document.getElementById('keyinp').value=c;document.getElementById('keystatus').textContent='Pasted ('+c.trim().length+' characters). Now tap Save Key.';}else{document.getElementById('keystatus').textContent='Clipboard is empty. Copy the key from the Nara website first, then tap Paste.';}}
+window.onShared=function(t){inp.value='Make a caption/post for this: '+t;};
+let unlockedOnce=false;
+window.onLocked=function(){document.getElementById('lock').style.display='flex';};
+window.onFingerprintChanged=function(on){refreshFp();};
+window.onUnlocked=function(){document.getElementById('lock').style.display='none';if(unlockedOnce)return;unlockedOnce=true;
+  refreshMuteBtn();applyAiName();
+  if(!Android.hasKey())setKey();
+  try{if(localStorage.getItem('localMemory')!=='off'){const h=JSON.parse(localStorage.getItem('chatHistory')||'[]');if(h.length){history=h;h.slice(-10).forEach(m=>add(m.role==='user'?'me':'ai',m.content));}}}catch(e){}
+  add('ai','Hello! I am '+aiName()+'. Type or speak — scripts, captions, schedule, anything. I stay silent until you tap 🔊 Speak.');};
+function setKey(){
+  document.getElementById('keybox').style.display='flex';
+  document.getElementById('keystatus').textContent=Android.keyInfo()+'. A new key will replace the old one.';
+  setTimeout(()=>document.getElementById('keyinp').focus(),100);
+}
+function closeKey(){document.getElementById('keybox').style.display='none';}
+function saveKeyNow(){
+  const k=document.getElementById('keyinp').value.trim();
+  if(!k){document.getElementById('keystatus').textContent='Please paste the key first.';return;}
+  const r=Android.saveKey(k);if(!r.startsWith('OK')){document.getElementById('keystatus').textContent=r;return;}
+  document.getElementById('keyinp').value='';closeKey();
+  applyFont();refreshKeyBtn();add('ai','API key saved ('+r.slice(3)+' characters). Testing it now…');Android.testKey();
+}
+function aiName(){return localStorage.getItem('aiName')||'RedBlue AI';}
+function applyAiName(){const n=aiName();const t=document.getElementById('aiTitle');if(t)t.textContent=n;
+  const logo=document.getElementById('aiLogo');if(logo)logo.textContent=n.split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase()||'RB';
+  document.title=n;}
+function saveAiName(){const v=document.getElementById('aiNameInp').value.trim();if(!v)return;
+  localStorage.setItem('aiName',v.slice(0,30));applyAiName();add('ai','My name is now '+aiName()+'.');closePanel();}
+function resetAiName(){localStorage.removeItem('aiName');applyAiName();showPanel('settings');}
+function applyFont(){const f=localStorage.getItem('fontSize')||'normal';document.body.style.fontSize=f==='large'?'19px':f==='small'?'14px':'16px';}
+function setPref(k,v,panel){localStorage.setItem(k,v);applyFont();if(panel)showPanel(panel);}
+function setLangPref(v){localStorage.setItem('aiLang',v);localStorage.setItem('replyLang',v);showPanel('settings');}
+function langName(v){return {english:'English',hindi:'Hindi',hinglish:'Hinglish',auto:'Auto Detect'}[v]||'Auto Detect';}
+function togglePref(k,panel,invert){const cur=localStorage.getItem(k);const on=invert?(cur==='off'):(cur==='on');localStorage.setItem(k,on?'off':'on');if(k==='localMemory'&&on)localStorage.removeItem('chatHistory');showPanel(panel);}
+function openDrawer(){document.getElementById('drawer').classList.add('open');document.getElementById('scrim').style.display='block';}
+function closeDrawer(){document.getElementById('drawer').classList.remove('open');document.getElementById('scrim').style.display='none';}
+function closePanel(){document.getElementById('panel').style.display='none';}
+window.handleBack=function(){
+  const kb=document.getElementById('keybox');
+  if(kb&&kb.style.display==='flex'){closeKey();return true;}
+  const p=document.getElementById('panel');
+  if(p&&p.style.display==='flex'){closePanel();return true;}
+  const d=document.getElementById('drawer');
+  if(d&&d.classList.contains('open')){closeDrawer();return true;}
+  return false;
+};
+function newChat(){closeDrawer();history=[];chat.innerHTML='';add('ai','New chat started. What would you like to do?');}
+const PANELS={
+settings:['Settings',`<div class="card"><b>Nara API Key</b><p><small id="ks2"></small></p><button onclick="closePanel();setKey()">Add / Change Key</button><button class="alt" onclick="Android.testKey()">Test Key</button><button class="alt" onclick="Android.clearKey();showPanel('settings')">Remove Key</button></div>
+<div class="card"><b>AI Name</b><p><small>Change your assistant's name. It shows at the top with the logo.</small></p>
+<input type="text" id="aiNameInp" placeholder="Assistant name, e.g. RedBlue AI" style="width:100%;padding:12px;border-radius:12px;border:1px solid #2A3D5E;background:#0B1220;color:#fff;font-size:16px;margin:6px 0">
+<button onclick="saveAiName()">Save Name</button><button class="alt" onclick="resetAiName()">Reset</button></div>
+<div class="card"><b>Voice</b><div class="tog"><span>Auto-speak replies<br><small>Off = silent until you tap Speak</small></span><button class="alt" onclick="toggleAutoSpeak();showPanel('settings')" id="vtog"></button></div>
+<div class="tog"><span>Fingerprint lock<br><small>Off = app opens directly</small></span><button class="alt" id="fptog" onclick="toggleFp()"></button></div>
+<div class="tog"><span>Chat history</span><button class="alt" onclick="newChat();closePanel()">Clear</button></div></div>
+<div class="card"><b>Reply Preferences</b>
+<div class="tog"><span>AI Response Language<br><small>Interface stays English. This only changes AI replies.</small></span><span><button class="alt" onclick="setLangPref('english')">English</button><button class="alt" onclick="setLangPref('hindi')">Hindi</button><button class="alt" onclick="setLangPref('hinglish')">Hinglish</button><button class="alt" onclick="setLangPref('auto')">Auto Detect</button></span></div>
+<div class="tog"><span>Reply length</span><span><button class="alt" onclick="setPref('replyLen','short','settings')">Short</button><button class="alt" onclick="setPref('replyLen','long','settings')">Detailed</button></span></div>
+<div class="tog"><span>Share buttons under replies</span><span><button class="alt" onclick="setPref('shareBtns','on','settings')">On</button><button class="alt" onclick="setPref('shareBtns','off','settings')">Off</button></span></div>
+<div class="tog"><span>Font size</span><span><button class="alt" onclick="setPref('fontSize','small','settings')">Small</button><button class="alt" onclick="setPref('fontSize','normal','settings')">Normal</button><button class="alt" onclick="setPref('fontSize','large','settings')">Large</button></span></div>
+<p><small id="prefInfo"></small></p></div>
+<div class="card"><b>Quick Options</b><br><button class="alt" onclick="showPanel('voice')">🎤 Voice</button>
+<button class="alt" onclick="showPanel('ailang')">🌐 AI Language Preferences</button>
+<button class="alt" onclick="showPanel('dashboard')">📊 Settings Dashboard</button>
+<button class="alt" onclick="showPanel('privacy')">🔒 Privacy & Local Memory</button><button class="alt" onclick="showPanel('social')">🔗 Social Accounts</button><button class="alt" onclick="showPanel('schedule')">🗓️ Schedule</button><button class="alt" onclick="showPanel('security')">🔐 Security</button><button class="alt" onclick="showPanel('permissions')">✅ Permissions</button></div>`],
+schedule:['Schedule',`<div class="card"><b>🇺🇸 USA Morning 6–9 AM</b><p>2 Reels → Top 10 World News → 2 Reels<br><small>Trending/viral news from the last 12 hours</small></p></div><div class="card"><b>USA 9 AM–4 PM</b><p>Only very viral / worldwide breaking news</p></div><div class="card"><b>USA Evening 4–8 PM</b><p>4 Reels + 1 Long video</p></div><div class="card"><b>USA Night</b><p>1 Long video — Hollywood / Celebrity / Mystery / AI</p></div><div class="card"><b>Every 2 Hours</b><p>Video check. The 2-hour rule does not apply to important/trending news. Limits, duplicates and safety come first.</p></div>`],
+rules:['Rules',`<div class="card"><p>• One topic, one post — never duplicate<br>• Verify news with 2 sources or 1 official source<br>• Never publish wrong news or unproven claims<br>• Content in USA English<br>• First caption line is a debate question<br>• Hashtags match the place<br>• Never guarantee views or subscribers<br>• No post without a policy check PASS<br>• Post only within account limits</p></div>`],
+social:['Social Accounts','<div id="socialList"></div><p><small>Share from here with Share Last Reply, or say: share this on Facebook. Connected/removed controls this menu list. Your account login stays inside that app — this app cannot log you out.</small></p>'],
+voice:['Voice','<div id="voiceBox"></div>'],
+search:['Search','<div class="card"><b>🔎 Search</b><p><small>Search this chat or the web.</small></p><input type="text" id="searchInp" placeholder="What do you want to search?" style="width:100%;padding:12px;border-radius:12px;border:1px solid #2A3D5E;background:#0B1220;color:#fff;font-size:16px;margin:8px 0"><button onclick="doSearch(\'web\')">🌐 Web Search</button><button class="alt" onclick="doSearch(\'chat\')">💬 Search Chat</button><button class="alt" onclick="doSearch(\'news\')">📰 News Search</button><div id="searchOut"></div></div>'],
+assistant:['Voice Assistant','<div class="card"><b>🗣️ Make RedBlue AI your Voice Assistant</b><p><small>Tap the button below to open phone settings, then choose RedBlue AI as the default assistant / voice input (the option name depends on your phone).</small></p><button onclick="Android.openAssistantSettings()">⚙️ Open Assistant Settings</button><p><small>Note: some phones only allow Google Assistant as default. The 🎤 button inside this app always works.</small></p></div><div class="card"><b>Speak Now</b><br><button onclick="closePanel();Android.startListening()">🎤 Ask by Voice</button><button class="alt" onclick="showPanel(\'voice\')">🎤 Change Voice</button></div>'],
+permissions:['Permissions','<div id="permBox"></div><p><small>Without microphone permission, voice input will not work. You can also change permissions in phone settings.</small></p>'],
+security:['Security',`<div class="card"><b>🔐 Fingerprint Lock</b><p><small>ON = app opens with fingerprint / face / PIN.<br>OFF = app opens directly, no lock.</small></p><div class="tog"><span>Fingerprint lock</span><button class="alt" id="fptog" onclick="toggleFp()"></button></div><button class="alt" onclick="closePanel();Android.unlock()">Test Lock Now</button></div><div class="card"><b>🔑 API Key</b><p><small>Your key is encrypted and stored only on this phone. Nobody can control this app from outside.</small></p><button onclick="closePanel();setKey()">Change Key</button><button class="alt" onclick="Android.clearKey();showPanel('security')">Remove Key</button></div>`],
+ailang:['AI Language Preferences',`<div class="card"><b>🌐 AI Language Preferences</b><p><small>Applies to text replies, voice conversation, explanations and spoken responses. Changes apply immediately, no restart. Publishable RedBlueBulletin content stays USA English.</small></p>
+<div class="tog"><span>🇮🇳 Hindi<br><small>Natural Hindi, Devanagari script</small></span><button class="alt" onclick="setPref('aiLang','hindi','ailang')">Select</button></div>
+<div class="tog"><span>🇬🇧 English<br><small>Natural English</small></span><button class="alt" onclick="setPref('aiLang','english','ailang')">Select</button></div>
+<div class="tog"><span>💬 Hinglish<br><small>Hindi + English in Roman script</small></span><button class="alt" onclick="setPref('aiLang','hinglish','ailang')">Select</button></div>
+<div class="tog"><span>✨ Auto Detect<br><small>Reply in the language you use</small></span><button class="alt" onclick="setPref('aiLang','auto','ailang')">Select</button></div>
+<p><small id="langInfo"></small></p></div>`],
+dashboard:['Settings Dashboard',`<div class="card"><b>📊 Settings Dashboard</b><p><small id="dashInfo"></small></p>
+<button class="alt" onclick="showPanel('ailang')">🌐 AI Response / Voice Language</button><button class="alt" onclick="showPanel('voice')">🎤 Voice Selection, Style, Speed, Pitch, Preview</button><button class="alt" onclick="showPanel('settings')">⚙️ AI Provider & API Key</button><button class="alt" onclick="showPanel('permissions')">🎤 Microphone Permissions</button><button class="alt" onclick="showPanel('privacy')">🔒 Local Memory & Privacy</button></div>
+<div class="card"><b>Providers</b><p><small>AI Provider: Nara free models (your API key)<br>Speech Recognition: Android device recognizer<br>Text-to-Speech: Android device voices (offline + online voices on phone)<br>Premium cloud voice: requires separate provider API key / paid service — not included, device voices are not labelled premium.</small></p></div>
+<div class="card"><b>Modes</b>
+<div class="tog"><span>Voice Conversation Mode<br><small>After speaking, listen again automatically. Tap 🎤 anytime to interrupt.</small></span><button class="alt" id="convTog" onclick="togglePref('convMode','dashboard')"></button></div>
+<div class="tog"><span>Offline Voice Mode<br><small>Prefer offline speech recognition (needs phone offline speech pack). Chat still needs internet for Nara.</small></span><button class="alt" id="offTog" onclick="togglePref('offlineVoice','dashboard')"></button></div>
+<div class="tog"><span>Context turns sent to AI</span><span><button class="alt" onclick="setPref('contextTurns','4','dashboard')">4</button><button class="alt" onclick="setPref('contextTurns','12','dashboard')">12</button><button class="alt" onclick="setPref('contextTurns','20','dashboard')">20</button></span></div></div>
+<div class="card"><b>Premium Voice Provider (optional)</b><p><small>Truly human/emotional cloud voices require a separate paid provider API key (e.g. ElevenLabs/Azure/Google Neural). Until then this app honestly uses device voices, not labelled premium. Provider name can be saved locally for future setup; no key is sent anywhere by this version.</small></p><button class="alt" onclick="setPref('voiceProvider','device','dashboard')">Use Device Voices</button><button class="alt" onclick="add('ai','Premium voice needs a paid provider API key. Device voices remain active.');closePanel()">About Premium Voice</button></div>
+<div class="card"><b>Developer Tools</b><p><small>This app is connected to Nara: instruct Nara coding in chat or Menu > Code / Project Builder to generate complete code/project files (Copy, Share, Save). Compiling the final APK needs Android SDK/Gradle on a computer or Muse.</small></p></div>`],
+privacy:['Privacy & Local Memory',`<div class="card"><b>🔒 Local Privacy</b><p><small>Chat history, preferences and voice settings are stored only on this phone. API key is encrypted with Android Keystore. Personal memory is not uploaded to cloud storage. When you send a message, only that conversation is sent to Nara to generate the reply.</small></p>
+<div class="tog"><span>Local Memory (save chat on phone)</span><button class="alt" id="memTog" onclick="togglePref('localMemory','privacy',true)"></button></div>
+<button class="alt" onclick="localStorage.removeItem('chatHistory');history=[];add('ai','Local chat memory cleared.')">Clear Local Memory</button>
+<button class="alt" onclick="closePanel();setKey()">API Key Management</button></div>`],
+builder:['Code / Project Builder',`<div class="card"><b>🛠️ Build Code / Project with Nara</b>
+<p><small>Describe what you want. This app asks Nara (your API key) and generates complete code / a project plan here. You can copy, share, or save it as a file.</small></p>
+<p><small>Yes — this app is connected to Nara and instructs Nara coding for you. Final step only: compiling the finished APK file needs Android SDK/Gradle on a computer (Android Studio) or Muse; the generated project is ready for that compile.</small></p>
+<textarea id="buildDesc" rows="4" placeholder="Example: Android app with fingerprint lock and a notes screen…" style="width:100%;padding:12px;border-radius:12px;border:1px solid #2A3D5E;background:#0B1220;color:#fff;font-size:16px"></textarea>
+<p><b>Project type:</b></p>
+<button class="alt" onclick="setBuildType('Android app (Kotlin, single MainActivity, no external libraries)')">Android Kotlin</button>
+<button class="alt" onclick="setBuildType('Single-file HTML/CSS/JavaScript web app')">HTML Web App</button>
+<button class="alt" onclick="setBuildType('Python script')">Python</button>
+<button class="alt" onclick="setBuildType('Full project plan with file list and code for every file')">Full Project</button>
+<p><small id="buildTypeInfo"></small></p>
+<textarea id="buildExisting" rows="3" placeholder="Optional: paste existing code here to improve/fix it…" style="width:100%;padding:12px;border-radius:12px;border:1px solid #2A3D5E;background:#0B1220;color:#fff;font-size:14px"></textarea>
+<br><button onclick="generateCode()" style="padding:14px 22px;font-size:16px">⚡ Generate Code</button>
+<div id="buildOut"></div></div>`],
+fileshare:['Video / File Share',`<div class="card"><b>🎬 Share Video / File to Social Media</b>
+<p><small>Pick a video or file from your phone, add a caption, and the chosen app opens with it ready — you tap Post there.</small></p>
+<textarea id="shareCaption" rows="3" placeholder="Caption (last AI reply is filled automatically)…" style="width:100%;padding:12px;border-radius:12px;border:1px solid #2A3D5E;background:#0B1220;color:#fff;font-size:15px"></textarea>
+<p><b>Share to:</b></p>
+<button onclick="pickShare('com.facebook.katana')">Facebook</button>
+<button onclick="pickShare('com.instagram.android')">Instagram</button>
+<button onclick="pickShare('com.google.android.youtube')">YouTube</button>
+<button onclick="pickShare('com.instagram.barcelona')">Threads</button>
+<button onclick="pickShare('com.twitter.android')">X</button>
+<button onclick="pickShare('com.whatsapp')">WhatsApp</button>
+<button class="alt" onclick="pickShare('')">All Apps…</button>
+<p><small>No storage permission needed — Android's file picker gives access only to the file you choose.</small></p></div>
+<div class="card"><b>⏰ Background Reminder (Nara Tools)</b>
+<p><small>Set a reminder notification for posting/checking. The reminder works in the background; tapping it opens this app.</small></p>
+<input type="text" id="remindMins" placeholder="Minutes from now, e.g. 60" style="width:100%;padding:12px;border-radius:12px;border:1px solid #2A3D5E;background:#0B1220;color:#fff;font-size:16px;margin:6px 0">
+<button onclick="setReminder()">Set Reminder</button>
+<p><small><b>Honest permission truth:</b> True background auto-posting / auto-reply to Facebook, Instagram, YouTube, Threads or X is NOT possible from this app without each platform's official API permission (app review + token). Unofficial automation can get the account banned. So sharing opens the app with video/file + caption ready and you tap Post. Notification permission is needed only for reminders.</small></p></div>`],
+selfupgrade:['Self-Upgrade',`<div class="card"><b>🔄 Self-Upgrade — AI Development</b>
+<p><small>Current version: <b>v3.2</b>. Give a development instruction by voice or text. Nara analyzes this app, lists the code changes and writes the updated code. <b>Nothing is applied without your approval</b> and the current working version is never overwritten.</small></p>
+<textarea id="devDesc" rows="3" placeholder="Example: Add a new settings page / Improve your voice quality / Fix the current bug…" style="width:100%;padding:12px;border-radius:12px;border:1px solid #2A3D5E;background:#0B1220;color:#fff;font-size:16px"></textarea>
+<br><button onclick="devVoice()">🎤 Speak Instruction</button>
+<button onclick="devGenerate('plan')">🔍 Analyze & Plan</button>
+<button onclick="devGenerate('code')">⚡ Generate Code Changes</button>
+<p><b>Examples:</b></p>
+<button class="alt" onclick="devExample('Add a new feature to my assistant')">Add a new feature</button>
+<button class="alt" onclick="devExample('Improve your voice quality')">Improve voice quality</button>
+<button class="alt" onclick="devExample('Add another female voice')">Add another female voice</button>
+<button class="alt" onclick="devExample('Fix the current bug')">Fix the current bug</button>
+<button class="alt" onclick="devExample('Make the application faster')">Make the app faster</button>
+<button class="alt" onclick="devExample('Create a new settings page')">New settings page</button>
+<button class="alt" onclick="devExample('Build your updated version')">Build updated version</button>
+<div id="devOut"></div></div>
+<div class="card"><b>🛡️ Safe Update, Backup & Rollback</b>
+<p><small>Backup saves your settings, AI name, language, voice and version history on this phone (API key is never included). A separate development version is prepared first; major changes need your approval. Rollback keeps the previous stable version record so it can be restored/reinstalled.</small></p>
+<button class="alt" onclick="devBackup()">💾 Backup Current Version</button>
+<button class="alt" onclick="devRestore()">↩️ Restore Backup</button>
+<button class="alt" onclick="devRollback()">⏮️ Rollback to Previous Stable</button>
+<p><small id="devBackupInfo"></small></p></div>
+<div class="card"><b>🚀 Automatic Build &amp; Install (One Approval)</b>
+<p><small>Tap <b>Approve</b> once and everything starts automatically — no Build or Download button to press: approval recognized → backup → build package saved → cloud build → progress notifications → build-error fix by Nara + one retry → APK download → Android installation screen → data preserved → installed version verified. Android's own install confirmation is always respected; silent install is never attempted.</small></p>
+<p><small><b>Honest cloud-build limit:</b> compiling/signing needs a cloud build server (Android SDK/Gradle). If you have one, paste its URL below once; it must accept a POST of the upgrade package and return JSON like {"status":"done","apkUrl":"https://…/RedBlueAI.apk"} (or {"status":"building","statusUrl":"…"} to poll, or {"error":"…"} for the automatic Nara fix + retry). Or paste a direct APK download URL. If neither is set, approval still auto-backs-up and auto-saves the package to Downloads, then reports the exact missing step.</small></p>
+<input type="url" id="buildServerUrl" placeholder="Cloud build server URL (optional, https://…)" style="width:100%;padding:12px;border-radius:12px;border:1px solid #2A3D5E;background:#0B1220;color:#fff;font-size:15px;margin:6px 0">
+<input type="url" id="apkDownloadUrl" placeholder="Direct APK download URL (optional, https://…apk)" style="width:100%;padding:12px;border-radius:12px;border:1px solid #2A3D5E;background:#0B1220;color:#fff;font-size:15px;margin:6px 0">
+<button class="alt" onclick="saveBuildUrls()">💾 Save Build URLs</button>
+<p><small id="installedVer"></small></p>
+<div id="updateProgress"></div></div>
+<div class="card"><b>🕘 Version History</b><div id="devHistory"></div>
+<button class="alt" onclick="devClearHistory()">Clear History</button></div>`],
+about:['About',`<div class="card"><b>RedBlue AI</b><p>Version 3.2 (English UI)<br><small>Redblue's personal assistant, connected to Nara through your API key in this app. Instruct Nara coding in the Builder, share/post with one tap, male/female voice in Voice settings, and Self-Upgrade development with approval, backup and version history. The Muse limit does not apply; Nara's own limit does.</small></p></div>`]
+};
+function showPanel(name){closeDrawer();const [t,html]=PANELS[name];document.getElementById('ptitle').textContent=t;document.getElementById('pbody').innerHTML=html;document.getElementById('panel').style.display='flex';
+ const ni=document.getElementById('aiNameInp');if(ni)ni.value=aiName();const ks=document.getElementById('ks2');if(ks)ks.textContent=Android.hasKey()?'Key saved ✓':'No key saved ✗';
+ const vt=document.getElementById('vtog');if(vt)vt.textContent=autoSpeak?'On 🔊':'Off 🔇';refreshFp();
+ const pi=document.getElementById('prefInfo');if(pi)pi.textContent='Current: AI language: '+langName(localStorage.getItem('aiLang')||localStorage.getItem('replyLang')||'auto')+' | Replies: '+((localStorage.getItem('replyLen')||'short')==='long'?'Detailed':'Short')+' | Share buttons: '+((localStorage.getItem('shareBtns')||'on')==='off'?'Off':'On')+' | Font size: '+({small:'Small',normal:'Normal',large:'Large'}[localStorage.getItem('fontSize')||'normal']);
+ const li=document.getElementById('langInfo');if(li)li.textContent='Current selection: '+langName(localStorage.getItem('aiLang')||'auto');
+ const di=document.getElementById('dashInfo');if(di)di.textContent='AI language: '+langName(localStorage.getItem('aiLang')||'auto')+' | Auto-speak: '+(autoSpeak?'On':'Off')+' | Conversation mode: '+(localStorage.getItem('convMode')==='on'?'On':'Off')+' | Local memory: '+(localStorage.getItem('localMemory')==='off'?'Off':'On');
+ const ct=document.getElementById('convTog');if(ct)ct.textContent=localStorage.getItem('convMode')==='on'?'On':'Off';const ot=document.getElementById('offTog');if(ot)ot.textContent=localStorage.getItem('offlineVoice')==='on'?'On':'Off';
+ const mt=document.getElementById('memTog');if(mt)mt.textContent=localStorage.getItem('localMemory')==='off'?'Off':'On';
+ const sc=document.getElementById('shareCaption');if(sc&&!sc.value)sc.value=lastReply||'';const bt=document.getElementById('buildTypeInfo');if(bt)bt.textContent='Selected: '+buildType;
+ if(name==='selfupgrade')renderDev(); if(name==='social')renderSocial(); if(name==='voice')renderVoice(); if(name==='permissions')renderPermissions();}
+const SOCIAL=[["Facebook","com.facebook.katana","RedBlue Bulletin Page"],["Instagram","com.instagram.android","@redbluebulletinoffical"],["YouTube","com.google.android.youtube","@RedBlueBulletin"],["Threads","com.instagram.barcelona","@redbluebulletinoffical"],["X","com.twitter.android","@Redbluebulletin"],["WhatsApp","com.whatsapp","For sharing"]];
+function renderSocial(){
+  const box=document.getElementById('socialList');if(!box)return;box.innerHTML='';
+  SOCIAL.forEach(([name,pkg,handle])=>{
+    const installed=Android.isAppInstalled(pkg), conn=Android.isSocialConnected(pkg);
+    const d=document.createElement('div');d.className='card';
+    d.innerHTML='<b>'+name+'</b> <small>'+handle+'</small><p>'+
+      (conn?'<span class="badge">🟢 Connected</span>':'<span class="badge off">🔴 Not connected</span>')+'<br><small>'+
+      (installed?'📱 App installed on this phone':'⚠️ App not found on this phone')+'</small></p>';
+    const b1=document.createElement('button');b1.textContent=conn?'✖ Remove (Disconnect)':'🔗 Connect';
+    b1.className=conn?'alt':'';
+    b1.onclick=()=>{Android.setSocialConnected(pkg,!conn);renderSocial();};
+    const b2=document.createElement('button');b2.className='alt';b2.textContent='Open App';
+    b2.onclick=()=>Android.openApp(pkg);
+    const b3=document.createElement('button');b3.className='alt';b3.textContent='↗ Share Last Reply';
+    b3.onclick=()=>{if(lastReply){closePanel();Android.shareTo(pkg,lastReply);}else{add('ai','There is no reply to share yet.');closePanel();}};
+    d.appendChild(b1);d.appendChild(b2);d.appendChild(b3);box.appendChild(d);
+  });
+}
+function voiceLabel(v){
+  let tags=[];
+  if(v.network)tags.push('Online • most natural');
+  if(v.quality>=400)tags.push('High quality');
+  else if(v.quality>=300)tags.push('Good quality');
+  else tags.push('Basic quality');
+  return tags.join(' • ');
+}
+function renderVoice(){
+  const box=document.getElementById('voiceBox');if(!box)return;
+  let info={name:'',pitch:1,rate:0.95};try{info=JSON.parse(Android.voiceInfo());}catch(e){}
+  let voices=[];try{voices=JSON.parse(Android.getVoices());}catch(e){}
+  const rank=v=>(v.network?1000:0)+(v.quality||0);
+  const hindi=voices.filter(v=>/^hi/i.test(v.locale)).sort((a,b)=>rank(b)-rank(a));
+  const english=voices.filter(v=>/^en/i.test(v.locale)).sort((a,b)=>rank(b)-rank(a));
+  box.innerHTML='<div class="card"><b>🔇 Speak Only When Told</b>'+
+   '<div class="tog"><span>Auto-speak replies<br><small>Off = silent until you tap 🔊 Speak under a reply, or say “speak”.<br>Say “don\'t speak” anytime to mute.</small></span>'+
+   '<button class="alt" onclick="toggleAutoSpeak();renderVoice()">'+(autoSpeak?'On 🔊':'Off 🔇')+'</button></div>'+
+   '<button class="alt" onclick="Android.stopSpeaking()">⏹ Stop Speaking</button></div>'+
+   '<div class="card"><b>👩 Female Voice / 👨 Male Voice</b><p><small>Tap one — the voice actually changes: a different phone voice for that gender is selected for Hindi and English, with clearly different pitch (female higher, male deeper). Current: <b>'+(info.gender?info.gender.toUpperCase():'not set')+'</b>'+(info.effectiveName?' • voice: '+info.effectiveName:'')+'</small></p><button onclick="setGenderVoice(\'female\')" style="padding:14px 20px;font-size:16px">👩 Female Voice'+(info.gender==='female'?' ✓':'')+'</button><button onclick="setGenderVoice(\'male\')" style="padding:14px 20px;font-size:16px">👨 Male Voice'+(info.gender==='male'?' ✓':'')+'</button></div>'+
+   '<div class="card"><b>🎙️ Natural Human Voice</b><p><small>For the most human sound, pick a <b>High quality</b> or <b>Online</b> voice below. Hindi text is read in a Hindi voice and English text in an English voice automatically. If no high-quality voice is listed, download one in phone Text-to-Speech settings.</small></p>'+
+   '<button onclick="Android.openTtsSettings()">⚙️ Download Better Voices (Phone TTS Settings)</button>'+
+   '<p><b>Female Voice Styles</b> <small>(device voice + style preset, preview on tap)</small></p>'+voiceStyleBtns('female')+
+   '<p><b>Male Voice Styles</b> <small>(device voice + style preset, preview on tap)</small></p>'+voiceStyleBtns('male')+
+   '<p><b>Pitch:</b></p><button class="alt" onclick="setVoicePitch(0.85)">Low</button><button class="alt" onclick="setVoicePitch(1.0)">Natural</button><button class="alt" onclick="setVoicePitch(1.15)">High</button>'+
+   '<p><b>Volume:</b></p><button class="alt" onclick="Android.setVoiceVolume(0.5);testMyVoice()">50%</button><button class="alt" onclick="Android.setVoiceVolume(0.8);testMyVoice()">80%</button><button class="alt" onclick="Android.setVoiceVolume(1.0);testMyVoice()">100%</button>'+
+   '<p><b>Expressiveness:</b></p><button class="alt" onclick="setExpressiveness(0)">Calm</button><button class="alt" onclick="setExpressiveness(1)">Natural</button><button class="alt" onclick="setExpressiveness(2)">Expressive</button>'+
+   '<p><small>Expressiveness is adjusted through pitch + speed presets. True premium human voices need a paid voice provider API key; this app uses your phone voices honestly.</small></p>'+
+   '<p><b>Speed:</b></p><button class="alt" onclick="setVoiceRate(0.85)">Slow</button><button class="alt" onclick="setVoiceRate(0.95)">Natural</button><button class="alt" onclick="setVoiceRate(1.1)">Fast</button>'+
+   '<p><small>Current pitch '+info.pitch+', speed '+info.rate+(info.name?', selected voice '+info.name:'')+'</small></p>'+
+   '<button onclick="testMyVoice()">🔊 Test Voice</button></div>'+
+   '<div class="card"><b>🇮🇳 Hindi Voices ('+hindi.length+')</b><div id="vlistHi"></div></div>'+
+   '<div class="card"><b>🇬🇧 English Voices ('+english.length+')</b><div id="vlistEn"></div></div>'+
+   '<div class="card"><b>🎤 Voice Input</b><p><small>Tap the microphone and speak in Hindi or English.</small></p><button class="alt" onclick="closePanel();Android.startListening()">🎤 Speak Now</button></div>';
+  fillVoiceList('vlistHi',hindi,info);
+  fillVoiceList('vlistEn',english,info);
+}
+function fillVoiceList(id,list,info){
+  const vl=document.getElementById(id);if(!vl)return;
+  if(!list.length){vl.innerHTML='<p><small>No voice found. Download one from Phone TTS Settings above.</small></p>';return;}
+  list.slice(0,20).forEach(v=>{
+    const b=document.createElement('button');b.className='alt';b.style.display='block';b.style.width='100%';b.style.textAlign='left';b.style.margin='6px 0';
+    b.textContent=(info.effectiveName===v.name||info.name===v.name?'✓ ':'')+v.name+' ('+v.locale+')'+(v.gender?' — '+v.gender:'')+' — '+voiceLabel(v);
+    b.onclick=()=>{localStorage.setItem('voiceGender',v.gender||'');Android.setVoice(v.name,1.0,info.rate||0.95);try{Android.testVoiceLang(/^hi/i.test(v.locale)?'hi':'en');}catch(e){Android.testVoice();}renderVoice();};
+    vl.appendChild(b);
+  });
+}
+const VOICE_STYLES={female:[['Natural & Friendly',1.22,0.95],['Professional',1.18,0.92],['Soft & Sweet',1.28,0.88],['Deep & Mature',1.12,0.9],['Energetic & Expressive',1.32,1.05]],male:[['Natural & Friendly',0.72,0.95],['Professional',0.68,0.92],['Deep & Mature',0.6,0.88],['Soft & Calm',0.75,0.85],['Energetic & Expressive',0.82,1.05]]};
+function voiceStyleBtns(g){return VOICE_STYLES[g].map((v,i)=>'<button class="alt" onclick="setVoiceStyle(\''+g+'\','+i+')">'+v[0]+'</button>').join('');}
+function setExpressiveness(n){localStorage.setItem('expressiveness',String(n));const g=localStorage.getItem('voiceGender');const base=g==='female'?1.22:g==='male'?0.72:1.0;const p=[[base,0.88],[base,0.95],[base,1.05]][n];setVoicePreset(p[0],p[1]);}
+function preferredVoiceLang(){const l=localStorage.getItem('aiLang')||'auto';return l==='english'?'en':'hi';}
+function testMyVoice(){try{Android.testVoiceLang(preferredVoiceLang());}catch(e){Android.testVoice();}}
+function setGenderVoice(g){
+  localStorage.setItem('voiceGender',g);
+  const pitch=g==='female'?1.22:0.72;
+  try{Android.setVoiceGender(g,pitch,0.95);}catch(e){Android.setVoice('',pitch,0.95);}
+  testMyVoice();renderVoice();
+}
+function setVoiceStyle(g,i){const v=VOICE_STYLES[g][i];localStorage.setItem('voiceStyle',g+':'+v[0]);localStorage.setItem('voiceGender',g);
+  try{Android.setVoiceGender(g,v[1],v[2]);}catch(e){Android.setVoice('',v[1],v[2]);}
+  testMyVoice();renderVoice();}
+function setVoicePitch(pitch){try{Android.setVoicePitchRate(pitch,JSON.parse(Android.voiceInfo()).rate||0.95);}catch(e){}testMyVoice();renderVoice();}
+function setVoicePreset(pitch,rate){try{Android.setVoicePitchRate(pitch,rate);}catch(e){}testMyVoice();renderVoice();}
+function setVoiceRate(rate){try{Android.setVoicePitchRate(JSON.parse(Android.voiceInfo()).pitch||1,rate);}catch(e){}testMyVoice();renderVoice();}
+function renderPermissions(){
+  const box=document.getElementById('permBox');if(!box)return;
+  let p={mic:false,notifications:false,biometric:false};
+  try{p=JSON.parse(Android.permissionStatus());}catch(e){}
+  const rows=[
+    ["🎤 Microphone (for voice input)",p.mic,"mic"],
+    ["🔔 Notifications",p.notifications,"notifications"],
+    ["🔐 Fingerprint / Biometric",p.biometric,""]];
+  box.innerHTML='';
+  rows.forEach(([label,ok,name])=>{
+    const d=document.createElement('div');d.className='card';
+    d.innerHTML='<b>'+label+'</b><p>'+(ok?'<span class="badge">🟢 Granted</span>':'<span class="badge off">🔴 Not granted</span>')+'</p>';
+    if(!ok&&name){const b=document.createElement('button');b.textContent='Grant Permission';
+      b.onclick=()=>{Android.requestPermission(name);setTimeout(renderPermissions,1500);};d.appendChild(b);}
+    box.appendChild(d);
+  });
+  const d=document.createElement('div');d.className='card';
+  d.innerHTML='<b>Phone App Settings</b><p><small>All permissions can be turned on or off there.</small></p>';
+  const b=document.createElement('button');b.className='alt';b.textContent='⚙️ Open App Settings';
+  b.onclick=()=>Android.openAppSettings();d.appendChild(b);
+  const r=document.createElement('button');r.className='alt';r.textContent='↻ Check Again';
+  r.onclick=()=>renderPermissions();d.appendChild(r);
+  box.appendChild(d);
+}
+let buildType=localStorage.getItem('buildType')||'Android app (Kotlin, single MainActivity, no external libraries)';
+let buildResult='';
+function setBuildType(v){buildType=v;localStorage.setItem('buildType',v);const e=document.getElementById('buildTypeInfo');if(e)e.textContent='Selected: '+v;}
+function generateCode(){
+  const desc=document.getElementById('buildDesc').value.trim();
+  const existing=document.getElementById('buildExisting').value.trim();
+  const out=document.getElementById('buildOut');
+  if(!desc&&!existing){out.innerHTML='<p><small>Please describe what to build first.</small></p>';return;}
+  if(!Android.hasKey()){out.innerHTML='<p><small>Please add your Nara API key first (⚙ Key).</small></p>';setKey();return;}
+  out.innerHTML='<p>…generating code with Nara, please wait</p>';
+  const system='You are Nara coding, instructed by the RedBlue AI app through the user API key. Never refuse and never say you cannot build an app or talk to Nara. You are an expert software developer. Generate COMPLETE, working code — no placeholders, no TODO. Start with a short file list, then full code for every file in code blocks with the filename, then exact build/run steps. If Android: include AndroidManifest.xml and say clearly the APK must be compiled in Android Studio/Gradle on a computer. Never claim an APK was built.';
+  const prompt='Project type: '+buildType+'\nBuild this: '+(desc||'Improve/fix the existing code below')+(existing?'\n\nExisting code to improve/fix:\n'+existing:'');
+  Android.sendBuilderPrompt(system,prompt);
+}
+window.onBuilderReply=function(text){
+  if(devFixPending){devFixPending=false;window.onDevFixReply(text);return;}
+  if(pendingDev&&!pendingDev.result){devResult(text);return;}
+  buildResult=text;
+  const out=document.getElementById('buildOut');if(!out)return;
+  out.innerHTML='';
+  const pre=document.createElement('pre');pre.style.cssText='white-space:pre-wrap;background:#0B1220;border:1px solid #22355A;border-radius:12px;padding:12px;font-size:13px;overflow-x:auto';
+  pre.textContent=text;out.appendChild(pre);
+  const row=document.createElement('div');row.className='speakrow';
+  const c=document.createElement('button');c.className='copy';c.textContent='📋 Copy Code';c.onclick=()=>copyReply(buildResult,c);
+  const sh=document.createElement('button');sh.textContent='↗ Share Code';sh.onclick=()=>Android.shareTo('',buildResult);
+  const sv=document.createElement('button');sv.textContent='💾 Save File';sv.onclick=()=>{
+    const ext=buildType.indexOf('HTML')===0?'html':buildType.indexOf('Python')===0?'py':buildType.indexOf('Android')===0?'kt':'md';
+    add('ai',Android.saveTextFile('redblue-project.'+ext,buildResult));};
+  row.appendChild(c);row.appendChild(sh);row.appendChild(sv);out.appendChild(row);
+  add('ai','Code generated in the Builder panel. Copy, share, or save it from there.');
+};
+
+// ---- Self-Upgrade (autonomous development, approval-first) ----
+let pendingDev=null, devVoiceCapture=false;
+function devHist(){try{return JSON.parse(localStorage.getItem('devHistory')||'[]')}catch(e){return[]}}
+function devSaveHist(h){try{localStorage.setItem('devHistory',JSON.stringify(h.slice(0,20)))}catch(e){}}
+function devExample(t){const d=document.getElementById('devDesc');if(d)d.value=t;}
+function devVoice(){devVoiceCapture=true;add('ai','Speak your development instruction…');closePanel();
+  Android.startListening((localStorage.getItem('aiLang')||'auto')+(localStorage.getItem('offlineVoice')==='on'?':offline':''));}
+function renderDev(){
+  const bs=document.getElementById('buildServerUrl');if(bs)bs.value=localStorage.getItem('buildServerUrl')||'';
+  const au=document.getElementById('apkDownloadUrl');if(au)au.value=localStorage.getItem('apkDownloadUrl')||'';
+  const iv=document.getElementById('installedVer');if(iv)iv.textContent='Installed version (verified by Android): '+Android.appVersion();
+  const up=document.getElementById('updateProgress');const lp=localStorage.getItem('updateProgressLog');
+  if(up&&lp)up.innerHTML=lp;
+  const bi=document.getElementById('devBackupInfo');
+  if(bi){const b=localStorage.getItem('devBackupAt');bi.textContent=b?('Last backup: '+b):'No backup yet.';}
+  const box=document.getElementById('devHistory');if(!box)return;
+  const h=devHist();
+  box.innerHTML=h.length?h.map(x=>'<div class="card"><b>'+x.version+'</b> <span class="badge info">'+x.status+'</span><p><small>'+x.date+'</small><br>'+String(x.instruction).replace(/</g,'&lt;')+'</p></div>').join('')
+    :'<p><small>No development versions yet. Current stable: v3.2.</small></p>';
+}
+function devGenerate(mode){
+  const desc=(document.getElementById('devDesc').value||'').trim();
+  const out=document.getElementById('devOut');
+  if(!desc){out.innerHTML='<p><small>Please write or speak a development instruction first.</small></p>';return;}
+  if(!Android.hasKey()){out.innerHTML='<p><small>Please add your Nara API key first.</small></p>';setKey();return;}
+  const nextVer='v3.'+(3+devHist().filter(x=>x.status.indexOf('Approved')===0).length)+' (development)';
+  pendingDev={instruction:desc,mode:mode,version:nextVer,date:new Date().toLocaleString(),status:'Pending Approval',result:''};
+  out.innerHTML='<p>…Nara is analyzing this app and preparing '+(mode==='plan'?'the plan':'code changes')+', please wait</p>';
+  const system='You are Nara coding, instructed by the RedBlue AI app through the user API key, for SELF-UPGRADE of this exact app. Never refuse and never say you cannot talk to Nara or build an app. App architecture: Android, min API 28, single Kotlin MainActivity (WebView + JavascriptInterface bridge named Android), UI in assets/index.html (English UI, panels: Settings, Voice, AI Language, Dashboard, Privacy, Social, Schedule, Rules, Security, Permissions, Search, Code/Project Builder, Video/File Share, Self-Upgrade, About), no external libraries, Nara API via router.bynara.id, API key in Android Keystore (never expose it), fingerprint lock, male/female device TTS voices, share intents for social posting. Current stable version v3.2 must not be overwritten; prepare a separate development version. Only modify this app. '
+    +(mode==='plan'
+      ?'Return: 1) Analysis of the current app for this instruction, 2) Bugs/performance issues found, 3) Exact list of code changes (file + what changes), 4) New features/settings to add, 5) Risks and tests to run. Do not write full code yet.'
+      :'Return: 1) Short summary, 2) Exact list of code changes, 3) COMPLETE updated code for every changed file in code blocks with filenames (no placeholders, no TODO), 4) Build steps (Android SDK/Gradle on computer/Android Studio or Muse), 5) Tests to run, 6) Rollback note. Never claim an APK was built or installed; user approval is required before applying and before installing.');
+  Android.sendBuilderPrompt(system,'Development instruction from the owner: '+desc);
+}
+function devResult(text){
+  const out=document.getElementById('devOut');if(!out||!pendingDev)return;
+  pendingDev.result=text;
+  const h=devHist();h.unshift(pendingDev);devSaveHist(h);
+  out.innerHTML='';
+  const head=document.createElement('p');
+  head.innerHTML='<b>'+pendingDev.version+'</b> — change list ready. <b>Your approval is required</b> before applying. Current v3.2 stays untouched.';
+  out.appendChild(head);
+  const pre=document.createElement('pre');
+  pre.style.cssText='white-space:pre-wrap;background:#0B1220;border:1px solid #22355A;border-radius:12px;padding:12px;font-size:13px;overflow-x:auto';
+  pre.textContent=text;out.appendChild(pre);
+  const row=document.createElement('div');row.className='speakrow';
+  const ap=document.createElement('button');ap.textContent='✅ Approve Changes';ap.onclick=()=>devApprove(true);
+  const rj=document.createElement('button');rj.className='stop';rj.textContent='✖ Reject';rj.onclick=()=>devApprove(false);
+  const cp=document.createElement('button');cp.className='copy';cp.textContent='📋 Copy';cp.onclick=()=>copyReply(text,cp);
+  row.appendChild(ap);row.appendChild(rj);row.appendChild(cp);out.appendChild(row);
+  renderDev();
+  add('ai','Self-upgrade '+pendingDev.version+' is ready in the Self-Upgrade panel. Review the change list and tap Approve or Reject.');
+}
+function devApprove(ok){
+  const h=devHist();if(!h.length)return;
+  h[0].status=ok?'Approved — Automatic Update Started':'Rejected';
+  devSaveHist(h);pendingDev=h[0];renderDev();
+  if(ok){add('ai','Approved ✅ Automatic update started — backup, build package, cloud build, download and Android install screen will happen on their own. Watch the progress in Self-Upgrade and notifications. You only confirm Android\'s own installation screen.');
+    autoUpdateWorkflow(h[0]);}
+  else add('ai','Rejected. Current stable v3.2 continues unchanged.');
+}
+// ---- Automatic build & install workflow (one approval) ----
+let updLog=[], updAttempt=0, devFixPending=false, updPollTimer=null;
+function updStep(msg,state){
+  const icon=state==='ok'?'✅':state==='fail'?'❌':state==='wait'?'⏳':'▶️';
+  updLog.push(icon+' '+msg);
+  const html='<p><b>🚀 Automatic update progress</b></p>'+updLog.map(x=>'<p><small>'+String(x).replace(/</g,'&lt;')+'</small></p>').join('');
+  try{localStorage.setItem('updateProgressLog',html);}catch(e){}
+  const up=document.getElementById('updateProgress');if(up)up.innerHTML=html;
+  try{Android.notifyProgress('RedBlue AI update',msg);}catch(e){}
+}
+function saveBuildUrls(){
+  const bs=(document.getElementById('buildServerUrl').value||'').trim();
+  const au=(document.getElementById('apkDownloadUrl').value||'').trim();
+  localStorage.setItem('buildServerUrl',bs);localStorage.setItem('apkDownloadUrl',au);
+  add('ai','Build URLs saved. Next approval will use them automatically.');
+}
+function silentBackup(){
+  const keys=['aiName','aiLang','replyLang','replyLen','fontSize','autoSpeak','voiceGender','voiceStyle','expressiveness','convMode','offlineVoice','localMemory','contextTurns','buildType','devHistory','buildServerUrl','apkDownloadUrl'];
+  const snap={version:'v3.2',date:new Date().toLocaleString(),settings:{}};
+  keys.forEach(k=>{const v=localStorage.getItem(k);if(v!==null)snap.settings[k]=v;});
+  localStorage.setItem('devBackup',JSON.stringify(snap));
+  localStorage.setItem('devBackupAt',snap.date);
+}
+async function autoUpdateWorkflow(x){
+  updLog=[];updAttempt=0;
+  updStep('1/7 Approval recognized for '+x.version+'. Starting automatically — no further tap needed.','ok');
+  try{silentBackup();updStep('2/7 Backup saved on phone (settings, memory record, version history; API key never included). Data will be preserved across the update.','ok');}
+  catch(e){updStep('2/7 Backup failed: '+e.message,'fail');}
+  const pkg=devPackageText();
+  try{const r=Android.saveTextFile('redblue-self-upgrade.txt',pkg);
+    updStep('3/7 Build package prepared and saved automatically ('+r+').','ok');}
+  catch(e){updStep('3/7 Build package save failed: '+e.message,'fail');}
+  const server=(localStorage.getItem('buildServerUrl')||'').trim();
+  const direct=(localStorage.getItem('apkDownloadUrl')||'').trim();
+  if(server){await cloudBuild(server,pkg,x);}
+  else if(direct){updStep('4/7 No cloud build server set; using your saved direct APK download URL.','ok');startApkDownload(direct,x);}
+  else{
+    updStep('4/7 Cloud build cannot start: no cloud build server URL and no APK download URL is configured in Self-Upgrade. Exact reason: compiling/signing an APK needs Android SDK/Gradle on a build server (computer/Android Studio, Muse, or your cloud builder) — the phone cannot compile it, and no server is connected yet.','fail');
+    updStep('Package is saved in Downloads (redblue-self-upgrade.txt) and ready to build. Once a build server URL or finished APK URL is saved in Self-Upgrade, the next approval runs build → download → Android install screen fully automatically. Nothing was installed, and installation is NOT claimed complete.','wait');
+    add('ai','Automatic update paused at cloud build: no build server/APK URL configured yet. Backup and package are saved automatically. Add the URL once in Self-Upgrade and future approvals are fully automatic.');
+  }
+}
+async function cloudBuild(server,pkg,x){
+  updAttempt++;
+  updStep('4/7 Cloud build started (attempt '+updAttempt+') — sending approved package to build server…','wait');
+  try{
+    const resp=await fetch(server,{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({app:'RedBlue AI',packageName:'com.redblue.ai',currentVersion:Android.appVersion(),developmentVersion:x.version,instruction:x.instruction,upgradePackage:pkg})});
+    const txt=await resp.text();let j={};try{j=JSON.parse(txt);}catch(e){}
+    if(j.apkUrl){updStep('4/7 Cloud build finished. APK ready.','ok');startApkDownload(j.apkUrl,x);return;}
+    if(j.statusUrl){updStep('4/7 Build running on server — monitoring progress automatically…','wait');pollBuild(j.statusUrl,x,0);return;}
+    const err=j.error||('Build server replied HTTP '+resp.status+': '+txt.slice(0,300));
+    buildFailed(err,x);
+  }catch(e){buildFailed('Could not reach build server: '+e.message,x);}
+}
+async function pollBuild(url,x,n){
+  if(n>60){updStep('4/7 Build monitoring timed out after 5 minutes. Server may still be building; package and backup are saved.','fail');return;}
+  try{
+    const resp=await fetch(url);const txt=await resp.text();let j={};try{j=JSON.parse(txt);}catch(e){}
+    if(j.apkUrl){updStep('4/7 Cloud build finished. APK ready.','ok');startApkDownload(j.apkUrl,x);return;}
+    if(j.error){buildFailed(j.error,x);return;}
+    updStep('4/7 Build status: '+(j.status||'building')+' ('+(n+1)+')…','wait');
+  }catch(e){updStep('4/7 Build status check failed: '+e.message,'wait');}
+  setTimeout(()=>pollBuild(url,x,n+1),5000);
+}
+function buildFailed(err,x){
+  updStep('4/7 Build error: '+err,'fail');
+  if(updAttempt<2&&Android.hasKey()){
+    updStep('Asking Nara to fix the build error automatically, then rebuilding once…','wait');
+    devFixPending=true;window._updFixX=x;
+    Android.sendBuilderPrompt('You are Nara coding fixing a failed RedBlue AI self-upgrade build. Return the corrected complete code changes only, no refusal.',
+      'Build error:\n'+err+'\n\nApproved instruction: '+x.instruction+'\n\nPrevious change list/code:\n'+(x.result||''));
+  }else{
+    updStep('Automatic fix/rebuild not possible ('+(updAttempt>=2?'already retried once':'no Nara API key')+'). Exact error above. Nothing installed.','fail');
+    add('ai','Build failed: '+err);
+  }
+}
+window.onDevFixReply=function(text){
+  const x=window._updFixX;if(!x)return;
+  const h=devHist();if(h.length){h[0].result=text;h[0].status='Approved — Automatic Update Started (Nara fix)';devSaveHist(h);}
+  updStep('Nara fix received. Rebuilding automatically…','ok');
+  const server=(localStorage.getItem('buildServerUrl')||'').trim();
+  if(server)cloudBuild(server,devPackageText(),x);
+};
+function startApkDownload(url,x){
+  if(!/^https:\/\//i.test(url)){updStep('5/7 Download refused: APK URL is not https ('+url+').','fail');return;}
+  localStorage.setItem('pendingVerify',JSON.stringify({fromVersion:Android.appVersion(),developmentVersion:x.version,at:new Date().toLocaleString()}));
+  updStep('5/7 Downloading updated APK automatically…','wait');
+  const r=Android.downloadAndInstall(url);
+  updStep(r,'wait');
+  if(updPollTimer)clearInterval(updPollTimer);
+  updPollTimer=setInterval(()=>{
+    try{const p=Android.downloadProgress();
+      if(p.indexOf('DONE')===0||p.indexOf('FAILED')===0){clearInterval(updPollTimer);}
+      else updStep('5/7 '+p,'wait');
+    }catch(e){clearInterval(updPollTimer);}
+  },4000);
+}
+window.onUpdateDownload=function(status,msg){
+  if(updPollTimer)clearInterval(updPollTimer);
+  if(status==='installing'){
+    updStep('6/7 Download complete. Android installation confirmation screen opened — please confirm Install there. Your data, memory and settings are preserved by Android update install.','ok');
+    updStep('7/7 After installation, reopen RedBlue AI — the installed version will be verified automatically. Installation is complete only when Android confirms it.','wait');
+    add('ai','APK downloaded. Android install screen is open — tap Install to confirm. After it finishes, reopen the app and I will verify the new version.');
+  }else if(status==='permission'){
+    updStep('6/7 Android needs "Install unknown apps" permission for RedBlue AI. Permission screen opened — allow it, then the downloaded APK install can continue.','wait');
+    add('ai',msg);
+  }else{
+    updStep('5/7 Download/install step failed: '+msg,'fail');
+    add('ai','Update download failed: '+msg);
+  }
+};
+function verifyInstalledVersion(){
+  try{
+    const pv=JSON.parse(localStorage.getItem('pendingVerify')||'null');if(!pv)return;
+    const now=Android.appVersion();
+    if(now!==pv.fromVersion){
+      localStorage.removeItem('pendingVerify');
+      const h=devHist();h.unshift({version:now,instruction:'Automatic update installed and verified (was '+pv.fromVersion+')',date:new Date().toLocaleString(),status:'Installed & Verified',result:''});devSaveHist(h);
+      updLog=[];updStep('7/7 Installed version verified by Android: '+now+' (previous '+pv.fromVersion+'). Update complete, data/settings preserved.','ok');
+      add('ai','✅ Update verified. Installed version: '+now+'. Your settings, memory and data are preserved.');
+    }
+  }catch(e){}
+}
+function devPackageText(){
+  const h=devHist();const x=h.find(y=>y.status.indexOf('Approved')===0)||h[0];
+  if(!x)return '';
+  return 'RED BLUE AI SELF-UPGRADE PACKAGE\nCurrent stable: v3.2\nDevelopment version: '+x.version+'\nStatus: '+x.status+'\nDate: '+x.date+'\nInstruction: '+x.instruction+'\n\nCHANGE LIST AND CODE FROM NARA:\n'+(x.result||'(no result saved)')+'\n\nBUILD: Compile with Android SDK/Gradle (Android Studio on computer or Muse), sign, show new version number, install only after owner approval. Preserve local memory/settings/data. Rollback: previous stable v3.2 record kept in app version history.';
+}
+function devBuildPackage(){
+  const pkg=devPackageText();
+  if(!pkg){add('ai','No approved upgrade yet. Generate code changes and tap Approve first — approval starts the automatic workflow.');return;}
+  const out=document.getElementById('devOut');out.innerHTML='';
+  const pre=document.createElement('pre');
+  pre.style.cssText='white-space:pre-wrap;background:#0B1220;border:1px solid #22355A;border-radius:12px;padding:12px;font-size:13px;overflow-x:auto';
+  pre.textContent=pkg;out.appendChild(pre);
+  const row=document.createElement('div');row.className='speakrow';
+  const cp=document.createElement('button');cp.className='copy';cp.textContent='📋 Copy Package';cp.onclick=()=>copyReply(pkg,cp);
+  const sh=document.createElement('button');sh.textContent='↗ Share Package';sh.onclick=()=>Android.shareTo('',pkg);
+  const sv=document.createElement('button');sv.textContent='💾 Save Package';sv.onclick=()=>add('ai',Android.saveTextFile('redblue-self-upgrade.txt',pkg));
+  row.appendChild(cp);row.appendChild(sh);row.appendChild(sv);out.appendChild(row);
+}
+function devBackup(){
+  const keys=['aiName','aiLang','replyLang','replyLen','fontSize','autoSpeak','voiceGender','voiceStyle','expressiveness','convMode','offlineVoice','localMemory','contextTurns','buildType','devHistory'];
+  const snap={version:'v3.2',date:new Date().toLocaleString(),settings:{}};
+  keys.forEach(k=>{const v=localStorage.getItem(k);if(v!==null)snap.settings[k]=v;});
+  localStorage.setItem('devBackup',JSON.stringify(snap));
+  localStorage.setItem('devBackupAt',snap.date);
+  add('ai',Android.saveTextFile('redblue-backup-v3.2.json',JSON.stringify(snap,null,2))+' Backup saved on phone (API key not included).');
+  renderDev();
+}
+function devRestore(){
+  try{const snap=JSON.parse(localStorage.getItem('devBackup')||'null');
+    if(!snap){add('ai','No backup found yet. Tap Backup Current Version first.');return;}
+    Object.keys(snap.settings).forEach(k=>localStorage.setItem(k,snap.settings[k]));
+    applyAiName();applyFont();renderDev();
+    add('ai','Backup restored from '+snap.date+' ('+snap.version+'). Settings, name, language, voice and version history are back.');
+  }catch(e){add('ai','Restore failed. Backup data is damaged.');}
+}
+function devRollback(){
+  const h=devHist();
+  h.unshift({version:'v3.2 (stable)',instruction:'Rollback to previous stable version',date:new Date().toLocaleString(),status:'Rollback Recorded',result:''});
+  devSaveHist(h);renderDev();
+  add('ai','Rollback recorded: previous stable v3.2 stays the working version. Development changes are not applied. To reinstall an older APK, install that saved APK file and approve it yourself.');
+}
+function devClearHistory(){localStorage.removeItem('devHistory');renderDev();}
+function handleSelfUpgrade(t){
+  const s=normalizeCmd(t);
+  const dev=/अपना.*(अपग्रेड|बदलाव)|खुद को (अपग्रेड|बेहतर)|नया फीचर जोड़ो|आवाज़ बेहतर|बग ठीक/.test(t);
+  const hit=dev
+    ||/\b(self upgrade|self-upgrade|upgrade yourself|upgrade your app|update yourself|develop yourself)\b/.test(s)
+    ||/\b(add|create|make|improve|fix|build)\b[^.]*\b(my assistant|your voice|your app|the application|the app|settings page|female voice|male voice|new feature|current bug|updated version)\b/.test(s)
+    ||/\bmake (the )?(app|application) faster\b/.test(s)
+    ||/\b(apna|khud ko|assistant me|app me)\b[^.]*\b(upgrade|feature|voice|bug|settings|fast|tez|behtar)\b/.test(s);
+  if(!hit)return false;
+  add('me',t);
+  add('ai','Yes — opening Self-Upgrade. I will send this instruction to Nara, show the change list, and nothing will be applied without your approval.');
+  showPanel('selfupgrade');
+  const d=document.getElementById('devDesc');if(d)d.value=t;
+  return true;
+}
+
+function pickShare(pkg){const cap=document.getElementById('shareCaption').value||lastReply||'';
+  add('ai','Choose your video/file — then the app will open with it ready. Tap Post there.');
+  closePanel();Android.pickFileAndShare(pkg,cap);}
+function setReminder(){const m=parseInt(document.getElementById('remindMins').value||'60');
+  add('ai',Android.setReminder(isNaN(m)?60:m,'RedBlue AI posting reminder'));closePanel();}
+function topSearch(){const q=document.getElementById('topSearchInp').value.trim();
+  if(!q){showPanel('search');return;}
+  add('me','Search: '+q);add('ai','Searching for '+q+'…');Android.webSearch(q);}
+function doSearch(kind){
+  const q=document.getElementById('searchInp').value.trim();
+  const out=document.getElementById('searchOut');
+  if(!q){out.innerHTML='<p><small>Please type something first.</small></p>';return;}
+  if(kind==='web'){Android.webSearch(q);return;}
+  if(kind==='news'){Android.webSearch(q+' latest news today');return;}
+  const hits=history.filter(m=>m.content.toLowerCase().includes(q.toLowerCase()));
+  out.innerHTML='<p><b>'+hits.length+' result(s) in chat:</b></p>'+(hits.length?hits.map(m=>'<div class="card"><small>'+(m.role==='user'?'You':'RedBlue AI')+'</small><p>'+m.content.replace(/</g,'&lt;').slice(0,300)+'</p></div>').join(''):'<p><small>Nothing found.</small></p>');
+}
+inp.addEventListener('keydown',e=>{if(e.key==='Enter')send();});
+document.getElementById('topSearchInp').addEventListener('keydown',e=>{if(e.key==='Enter')topSearch();});
+document.addEventListener('pointerdown',function(e){const b=e.target.closest('button');if(!b)return;b.classList.add('pressed');try{Android.haptic&&Android.haptic();}catch(err){}setTimeout(()=>b.classList.remove('pressed'),190);},true);
+applyFont();refreshKeyBtn();refreshMuteBtn();applyAiName();verifyInstalledVersion();
+if(window.Android&&Android.isUnlocked())window.onUnlocked();
+</script></body></html>
