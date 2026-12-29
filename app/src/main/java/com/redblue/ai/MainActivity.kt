@@ -84,6 +84,60 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     // ---- Automatic update: download finished APK, open Android install screen ----
     private var downloadReceiver: android.content.BroadcastReceiver? = null
+    private var installOpenedForId: Long = -1L
+    private val downloadHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var downloadPoll: Runnable? = null
+    private fun downloadReasonText(reason: Int): String = when (reason) {
+        android.app.DownloadManager.ERROR_CANNOT_RESUME -> "download cannot resume"
+        android.app.DownloadManager.ERROR_DEVICE_NOT_FOUND -> "storage device not found"
+        android.app.DownloadManager.ERROR_FILE_ALREADY_EXISTS -> "file already exists"
+        android.app.DownloadManager.ERROR_FILE_ERROR -> "file/storage error"
+        android.app.DownloadManager.ERROR_HTTP_DATA_ERROR -> "network data error"
+        android.app.DownloadManager.ERROR_INSUFFICIENT_SPACE -> "not enough storage space"
+        android.app.DownloadManager.ERROR_TOO_MANY_REDIRECTS -> "too many redirects"
+        android.app.DownloadManager.ERROR_UNHANDLED_HTTP_CODE -> "server returned an error code"
+        android.app.DownloadManager.ERROR_UNKNOWN -> "unknown download error"
+        else -> "reason code $reason"
+    }
+    /** Poll download every 2s natively (WebView timers/broadcast can be missed
+     *  when the app is backgrounded); open install screen the moment it completes. */
+    private fun startDownloadPoll(downloadId: Long) {
+        downloadPoll?.let { downloadHandler.removeCallbacks(it) }
+        val started = System.currentTimeMillis()
+        val r = object : Runnable {
+            override fun run() {
+                try {
+                    val dm = getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
+                    val c = dm.query(android.app.DownloadManager.Query().setFilterById(downloadId))
+                    var status = -1; var reason = 0; var done = 0L; var total = -1L
+                    if (c != null && c.moveToFirst()) {
+                        status = c.getInt(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_STATUS))
+                        reason = c.getInt(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_REASON))
+                        done = c.getLong(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+                        total = c.getLong(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+                    }
+                    c?.close()
+                    when (status) {
+                        android.app.DownloadManager.STATUS_SUCCESSFUL -> { openInstallScreen(downloadId); return }
+                        android.app.DownloadManager.STATUS_FAILED -> {
+                            js("window.onUpdateDownload&&window.onUpdateDownload('failed','Download failed: ${downloadReasonText(reason)} (code $reason). Tap Retry download.')"); return
+                        }
+                        -1 -> { js("window.onUpdateDownload&&window.onUpdateDownload('failed','Download record not found. Tap Retry download.')"); return }
+                        else -> {
+                            val pct = if (total > 0) (done * 100 / total).toInt() else -1
+                            js("window.onDownloadProgress&&window.onDownloadProgress($pct)")
+                        }
+                    }
+                } catch (e: Exception) { }
+                if (System.currentTimeMillis() - started < 10 * 60 * 1000L)
+                    downloadHandler.postDelayed(this, 2000L)
+                else
+                    js("window.onUpdateDownload&&window.onUpdateDownload('failed','Download timed out after 10 minutes. Tap Retry download.')")
+            }
+        }
+        downloadPoll = r
+        downloadHandler.postDelayed(r, 2000L)
+    }
     private fun registerDownloadReceiver() {
         if (downloadReceiver != null) return
         val r = object : android.content.BroadcastReceiver() {
@@ -97,11 +151,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         downloadReceiver = r
         val f = android.content.IntentFilter(android.app.DownloadManager.ACTION_DOWNLOAD_COMPLETE)
         try {
-            if (Build.VERSION.SDK_INT >= 33) registerReceiver(r, f, Context.RECEIVER_NOT_EXPORTED)
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(r, f, Context.RECEIVER_EXPORTED)
             else registerReceiver(r, f)
         } catch (e: Exception) { }
     }
     private fun openInstallScreen(downloadId: Long) {
+        if (installOpenedForId == downloadId) return
         try {
             val dm = getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
             val c = dm.query(android.app.DownloadManager.Query().setFilterById(downloadId))
@@ -114,7 +169,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             c?.close()
             if (status != android.app.DownloadManager.STATUS_SUCCESSFUL || uri == null) {
-                js("window.onUpdateDownload&&window.onUpdateDownload('failed','Download did not complete (status $status, reason $reason). Check internet/storage and approve again.')")
+                js("window.onUpdateDownload&&window.onUpdateDownload('failed','Download did not complete: ${downloadReasonText(reason)} (status $status, code $reason). Tap Retry download.')")
                 return
             }
             if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
@@ -127,6 +182,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 setDataAndType(uri, "application/vnd.android.package-archive")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
             }
+            installOpenedForId = downloadId
             startActivity(i)
             js("window.onUpdateDownload&&window.onUpdateDownload('installing','Android installation screen opened')")
         } catch (e: Exception) {
@@ -1056,11 +1112,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     .setDescription("Downloading updated RedBlue AI APK")
                     .setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                     .setMimeType("application/vnd.android.package-archive")
-                    .setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, "RedBlueAI-update.apk")
+                    .setAllowedOverMetered(true).setAllowedOverRoaming(true)
+                    .setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, "RedBlueAI-update-" + System.currentTimeMillis() + ".apk")
                 val id = dm.enqueue(req)
                 getSharedPreferences("update", Context.MODE_PRIVATE).edit().putLong("downloadId", id).apply()
-                "Download started in background. Android install screen will open automatically when it finishes."
+                installOpenedForId = -1L
+                runOnUiThread { startDownloadPoll(id) }
+                "Download started. Progress is checked every 2 seconds; Android install screen will open automatically when it finishes."
             } catch (e: Exception) { "Download could not start: ${e.message}" }
+        }
+
+        /** JS poll saw DONE (or user tapped retry-install): open install screen now. */
+        @JavascriptInterface fun openDownloadedInstall(): String {
+            val id = getSharedPreferences("update", Context.MODE_PRIVATE).getLong("downloadId", -1L)
+            if (id < 0) return "FAILED: no download"
+            runOnUiThread { openInstallScreen(id) }
+            return "Opening Android install screen…"
         }
 
         @JavascriptInterface fun downloadProgress(): String {
@@ -1076,7 +1143,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     val total = c.getLong(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
                     out = when (status) {
                         android.app.DownloadManager.STATUS_SUCCESSFUL -> "DONE"
-                        android.app.DownloadManager.STATUS_FAILED -> "FAILED"
+                        android.app.DownloadManager.STATUS_FAILED -> "FAILED: " + downloadReasonText(c.getInt(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_REASON)))
                         else -> if (total > 0) "Downloading update: " + (done * 100 / total) + "%" else "Downloading update…"
                     }
                 }
