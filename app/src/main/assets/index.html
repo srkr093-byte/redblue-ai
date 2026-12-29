@@ -48,7 +48,46 @@ small{color:#93A7C4}
 .badge{display:inline-block;padding:2px 9px;border-radius:12px;font-size:12px;background:#14532D;color:#BBF7D0}
 .badge.off{background:#7F1D1D;color:#FECACA}
 .badge.info{background:#1E3A5F;color:#BFDBFE}
+#histbox{position:fixed;inset:0;background:rgba(0,0,0,.72);display:none;align-items:center;justify-content:center;z-index:28;padding:16px}
+#histbox.open{display:flex}
+#histcard{background:#101B30;border:1px solid #2A3D5E;border-radius:18px;padding:16px;width:100%;max-width:480px;max-height:86vh;display:flex;flex-direction:column}
+#histSearch{width:100%;padding:11px 13px;border-radius:12px;border:1px solid #2A3D5E;background:#0B1220;color:#fff;font-size:15px;margin:10px 0;outline:none}
+#histSearch:focus{border-color:#3B82F6}
+#histList{flex:1;overflow-y:auto;min-height:120px}
+.hday{font-weight:700;font-size:12px;color:#93A7C4;margin:12px 0 4px;text-transform:uppercase;letter-spacing:.5px}
+.hitem{background:#182740;border:1px solid #22355A;border-radius:12px;padding:9px 12px;margin:6px 0}
+.hitem summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.hitem summary::-webkit-details-marker{display:none}
+.htime{color:#93A7C4;font-size:12px}
+.hwho{padding:1px 8px;border-radius:10px;font-size:11px;font-weight:700}
+.hwho.me{background:#1D4ED8;color:#fff}
+.hwho.ai{background:#14532D;color:#BBF7D0}
+.htext{font-size:14px;white-space:pre-wrap;word-break:break-word;margin-top:6px;color:#E8EEF7;border-top:1px solid #22355A;padding-top:6px}
+.hempty{text-align:center;color:#93A7C4;padding:24px 8px}
 </style></head><body>
+<div id="histbox" onclick="if(event.target===this)closeHistory()"><div id="histcard">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+<b style="font-size:17px">🕘 Chat History</b>
+<button onclick="closeHistory()" style="padding:8px 14px;background:#22355A">✕ Close</button></div>
+<input type="text" id="histSearch" placeholder="🔎 Search your chats..." oninput="renderHistory()">
+<div id="histList"></div>
+<div style="display:flex;gap:8px;margin-top:10px">
+<button onclick="exportHistory()" style="flex:1;background:#2563EB">⬇ Export .txt</button>
+<button onclick="clearHistory()" style="flex:1;background:#7F1D1D">🗑 Clear All</button></div>
+</div></div>
+<script>
+var HKEY='rb_chats_v1',bootT=Date.now();
+function loadH(){try{return JSON.parse(localStorage.getItem(HKEY)||'[]')}catch(e){return[]}}
+function saveH(h){try{localStorage.setItem(HKEY,JSON.stringify(h))}catch(e){}}
+function pushH(w,x){if(!x||!x.trim())return;var h=loadH(),t=Date.now(),l=h[h.length-1];if(!l||t-l.t>18e5){l={t:t,msgs:[]};h.push(l)}if(l.msgs.length){var p=l.msgs[l.msgs.length-1];if(p.w===w&&p.x===x&&t-p.t<3e4)return}l.msgs.push({w:w,x:x,t:t});if(h.length>400)h=h.slice(-400);saveH(h)}
+function esc(s){return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+function openHistory(){try{closeDrawer()}catch(e){}renderHistory();document.getElementById('histbox').classList.add('open')}
+function closeHistory(){document.getElementById('histbox').classList.remove('open')}
+function renderHistory(){var q=(document.getElementById('histSearch').value||'').toLowerCase(),h=loadH(),days={},ks,html='';h.forEach(function(s){s.msgs.forEach(function(m){if(q&&(m.x||'').toLowerCase().indexOf(q)<0)return;var d=new Date(m.t),k=d.toLocaleDateString();(days[k]=days[k]||[]).push(m)})});ks=Object.keys(days).sort().reverse();if(!ks.length){html='<div class="hempty">📭 No chats found yet.<br><small>All your conversations are saved here automatically.</small></div>'}ks.forEach(function(k){html+='<div class="hday">📅 '+esc(k)+' · '+days[k].length+' msg</div>';days[k].forEach(function(m){var d=new Date(m.t),tx=esc(m.x),sh=tx.length>280?tx.slice(0,280)+'…':tx;html+='<details class="hitem"><summary><span class="htime">'+d.toLocaleTimeString()+'</span><span class="hwho '+m.w+'">'+(m.w==='me'?'You':'RedBlue')+'</span><span style="font-size:11px;color:#93A7C4">tap to view</span></summary><div class="htext">'+sh+'</div></details>'})});document.getElementById('histList').innerHTML=html}
+function clearHistory(){if(confirm('Delete ALL saved chat history? This cannot be undone.')){saveH([]);renderHistory()}}
+function exportHistory(){var out='RedBlue AI — Chat History\n\n';loadH().forEach(function(s){s.msgs.forEach(function(m){out+='['+new Date(m.t).toLocaleString()+'] '+(m.w==='me'?'You':'RedBlue')+': '+m.x+'\n'})});try{var b=new Blob([out],{type:'text/plain'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='redblue-chat-history.txt';document.body.appendChild(a);a.click();a.remove()}catch(e){alert(out)}}
+document.addEventListener('DOMContentLoaded',function(){var c=document.getElementById('chat');if(!c||!window.MutationObserver)return;new MutationObserver(function(ms){if(Date.now()-bootT<3000)return;ms.forEach(function(m){for(var i=0;i<m.addedNodes.length;i++){var n=m.addedNodes[i];if(n.nodeType===1&&n.classList&&n.classList.contains('msg'))pushH(n.classList.contains('me')?'me':'ai',(n.textContent||'').trim())}})}).observe(c,{childList:true,subtree:true})});
+</script>
 <div id="lock"><h2>🔐 RedBlue AI</h2><p>Unlock with fingerprint</p>
 <button onclick="Android.unlock()">Unlock</button></div>
 <header><button class="alt icon" onclick="openDrawer()" aria-label="Menu">☰</button>
@@ -75,6 +114,7 @@ small{color:#93A7C4}
 <button class="mi" onclick="showPanel('rules')">📜 Rules</button>
 <button class="mi" onclick="showPanel('security')">🔐 Security</button>
 <button class="mi" onclick="showPanel('permissions')">✅ Permissions</button>
+<button class="mi" onclick="openHistory()">🕘 Chat History</button>
 <button class="mi" onclick="showPanel('search')">🔎 Search</button>
 <button class="mi" onclick="showPanel('builder')">🛠️ Code / Project Builder</button>
 <button class="mi" onclick="showPanel('selfupgrade')">🔄 Self-Upgrade (AI Development)</button>
