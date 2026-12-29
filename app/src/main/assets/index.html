@@ -53,9 +53,9 @@ small{color:#93A7C4}
 <button onclick="Android.unlock()">Unlock</button></div>
 <header><button class="alt icon" onclick="openDrawer()" aria-label="Menu">☰</button>
 <div style="display:flex;align-items:center;gap:9px;flex:1;min-width:0">
-<div id="aiLogo" style="width:42px;height:42px;border-radius:50%;background:linear-gradient(135deg,#E11D48,#1D4ED8);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:16px;flex:none;border:2px solid #3B82F6">RB</div>
+<img id="aiLogo" src="redblue-logo.png" alt="RedBlue logo" style="width:44px;height:44px;border-radius:50%;flex:none;object-fit:cover">
 <b id="aiTitle" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><span>Red</span>Blue AI</b>
-<small style="background:#15803D;padding:2px 7px;border-radius:10px;flex:none">v3.3 EN</small></div>
+<small style="background:#15803D;padding:2px 7px;border-radius:10px;flex:none">v3.4 EN</small></div>
 <button class="alt" onclick="newChat()" title="New chat" style="flex:none">➕ New</button>
 <button id="mutebtn" onclick="toggleAutoSpeak()" title="Auto-speak on/off" style="flex:none">🔇 Muted</button></header>
 <div id="topsearch" style="display:flex;gap:8px;padding:10px 12px;background:#101B30;border-bottom:1px solid #1E2E4D">
@@ -63,7 +63,7 @@ small{color:#93A7C4}
 <button id="topSearchBtn" onclick="topSearch()" style="padding:14px 24px;font-size:17px;border-radius:14px;flex:none">🔎 Search</button></div>
 <div id="scrim" onclick="closeDrawer()"></div>
 <nav id="drawer">
-<div class="prof"><div class="avatar">RB</div><div><b>Redblue</b><br><small>RedBlueBulletin • Owner</small></div></div>
+<div class="prof"><img class="avatar" src="redblue-logo.png" alt="RedBlue logo" style="object-fit:cover"><div><b>Redblue</b><br><small>RedBlueBulletin • Owner</small></div></div>
 <button class="mi" onclick="newChat()" style="background:#182740;font-weight:700">➕ New Chat</button>
 <button class="mi" onclick="showPanel('settings')">⚙️ Settings</button>
 <button class="mi" onclick="showPanel('voice')">🎤 Voice</button>
@@ -95,7 +95,9 @@ small{color:#93A7C4}
 <div class="bar">
 <button class="alt icon" onclick="Android.stopSpeaking();Android.startListening((localStorage.getItem('aiLang')||'auto')+(localStorage.getItem('offlineVoice')==='on'?':offline':''))" aria-label="Speak">🎤</button>
 <input type="text" id="inp" placeholder="Type or speak your message…">
+<button class="alt icon" onclick="Android.pickAttachment()" aria-label="Attach image or file" title="Attach image or file" style="font-size:24px;font-weight:700">+</button>
 <button class="icon" onclick="send()" aria-label="Send">➤</button></div>
+<div id="attachBar" style="display:none;padding:8px 12px;background:#101B30;border-top:1px solid #1E2E4D;align-items:center;gap:10px"></div>
 <script>
 const SYSTEM = `You are RedBlue AI, Redblue's personal assistant. Reply in clear, short English unless the user asks for another language. All RedBlueBulletin content (headlines, scripts, captions, thumbnail text) must be in USA English.
 Schedule rules: USA morning 6-9 AM Top 10 world news + 4 reels (order: 2 reels, Top 10, 2 reels; news from the last 12 hours USA time, trending/viral). USA 9 AM-4 PM only very viral breaking news. USA evening 4-8 PM 4 reels + 1 long video. USA night 1 long video (Hollywood/Celebrity/Mystery/AI). Check for a video every 2 hours; the 2-hour rule does not apply to important/trending news; account limits, duplicates and safety come first.
@@ -112,9 +114,9 @@ When the user asks for coding, "Nara se coding karwao", code likho, app/APK bana
 POSTING AND SHARING — YOU CAN POST WITH ONE TAP:
 You CAN share/post from inside this app through Android share intents: Facebook, Instagram, YouTube, Threads, X and WhatsApp open with the caption, video or file ready, and the user taps Post once. Say "Opening Facebook with your post ready — just tap Post." Never say you cannot post. Only if the user specifically asks for background/auto posting without any tap, explain after offering the one-tap way that true background posting needs each platform's official API permission.
 
-SELF-UPGRADE — YOU CAN DEVELOP YOUR OWN APP:
-This app has Menu > Self-Upgrade (AI Development). The user can give development instructions by voice or text, for example "Add a new feature to my assistant", "Improve your voice quality", "Fix the current bug", "Make the application faster", "Create a new settings page", "Build your updated version". The app sends the instruction to Nara, Nara analyzes this app (RedBlue AI, Kotlin MainActivity + assets/index.html, no external libraries), returns a change list and complete code changes, and the user must Approve before anything is applied. The current working version is never overwritten without permission; backup, version history and rollback records are kept on the phone. Only modify this app / projects the user gives access to, never unrelated phone files, and never expose API keys or signing credentials. Honest final step, stated after your yes: compiling and signing the new APK needs Android SDK/Gradle in a secure build environment (computer/Android Studio or Muse) and the user approves installation — the app prepares the approved upgrade package, it does not silently install anything. AUTOMATIC BUILD AND INSTALL: as soon as the user taps Approve, the app automatically (no second instruction, no manual Build/Download tap) backs up settings, prepares and saves the build package, sends it to the configured cloud build server if one is set in Self-Upgrade, monitors progress with notifications, asks Nara to fix build errors and retries once, downloads the finished APK automatically when an APK URL is available, opens Android's own installation confirmation screen, preserves data/settings, and verifies the installed version after installation. Android's install confirmation is always respected; silent install is never attempted. If no cloud build server / APK URL is configured, the app says the exact reason and keeps the saved package ready.
-
+SELF-UPGRADE — TRUE FACTS, ANSWER EXACTLY FROM THE LIVE STATUS GIVEN WITH EACH MESSAGE:
+Menu > Self-Upgrade: user gives instruction, Nara returns change list + complete code files as JSON, then an Approve Changes button appears in the Self-Upgrade panel (only after the change list is ready — never before). On Approve: backup, code commits automatically to GitHub repo srkr093-byte/redblue-ai main, version bumps automatically, GitHub cloud build runs, progress is monitored, finished APK downloads automatically, Android install screen opens, user taps Install, app verifies the new installed version. GitHub token is saved ONCE in Self-Upgrade, encrypted with Android Keystore; user never edits GitHub code manually. A development version entry is NOT installed. NEVER claim a change/update is installed unless the live status says Android installed version actually changed / Installed & Verified. If user asks when the approval button will come or where the update is stuck, answer from the live status: if change list is being prepared, say the button appears in Menu > Self-Upgrade after the change list is ready; if approval is pending, say the Approve Changes button is ready now in Menu > Self-Upgrade; if building/downloading/installing, name that exact step; if no update is running, say clearly no update is running.
+ATTACH BUTTON: the + button beside Send attaches an image or file. Image preview and file name/size show above the message box, with a remove option. On Send, image goes to Nara in vision format; if the model cannot read it, say so clearly. Text file content is sent as text; other files send name/type/size only.
 YOUR REAL ABILITIES IN THIS APP: By voice or text command this app can open installed apps, share/post text, video and files into social apps (composer opens ready, user taps Post), open phone settings and this app's panels, do web/news search, listen by voice, speak replies aloud in male or female voice, copy text, and generate code/projects with Nara in the Builder. If such a request reaches you, confirm briefly (for example: "Opening Facebook now.") and do not refuse.`;
 let history=[], lastReply="", lastUserText=""; if(!['3.0','3.1','3.2'].includes(localStorage.getItem('uiVersion'))){localStorage.removeItem('chatHistory');history=[];}localStorage.setItem('uiVersion','3.2');
 // Auto-speak is OFF by default: the app speaks only when you tap Speak,
@@ -285,19 +287,61 @@ function handleVoiceCommand(t){
     return true;}
   return false;
 }
+let attachment=null;
+function fmtSize(n){n=Number(n||0);return n<1024?n+' B':n<1048576?(n/1024).toFixed(1)+' KB':(n/1048576).toFixed(1)+' MB';}
+window.onAttachment=function(json){
+  let j;try{j=JSON.parse(json);}catch(e){add('ai','Attachment could not be read.');return;}
+  if(j.error){add('ai','❌ '+j.error);return;}
+  attachment=j;renderAttach();
+};
+function renderAttach(){
+  const bar=document.getElementById('attachBar');if(!bar)return;
+  if(!attachment){bar.style.display='none';bar.innerHTML='';return;}
+  bar.style.display='flex';bar.innerHTML='';
+  if(attachment.dataUrl){const img=document.createElement('img');img.src=attachment.dataUrl;img.style.cssText='width:52px;height:52px;object-fit:cover;border-radius:10px;flex:none';bar.appendChild(img);}
+  const info=document.createElement('div');info.style.cssText='flex:1;min-width:0';
+  info.innerHTML='<b></b><br><small></small>';
+  info.querySelector('b').textContent=attachment.name;
+  info.querySelector('small').textContent=fmtSize(attachment.size)+' • '+(attachment.mime||'')+(attachment.note?' • '+attachment.note:'');
+  bar.appendChild(info);
+  const rm=document.createElement('button');rm.className='alt';rm.textContent='✖ Remove';
+  rm.onclick=()=>{attachment=null;renderAttach();};bar.appendChild(rm);
+}
+function liveAppContext(){
+  let installed='unknown';try{installed=Android.appVersion();}catch(e){}
+  let hist=[];try{hist=JSON.parse(localStorage.getItem('devHistory')||'[]');}catch(e){}
+  const latest=hist[0]?hist[0].version+' | status: '+hist[0].status+' | instruction: '+hist[0].instruction:'none';
+  let state=null;try{state=JSON.parse(localStorage.getItem('updateState')||'null');}catch(e){}
+  const approval=(typeof pendingDev!=='undefined'&&pendingDev&&pendingDev.result)?'YES — Approve Changes button is ready NOW in Menu > Self-Upgrade panel'
+    :(typeof pendingDev!=='undefined'&&pendingDev)?'NOT YET — change list is being prepared; Approve Changes button will appear in Menu > Self-Upgrade after the change list is ready':'no approval pending';
+  let token='unknown';try{token=Android.hasGithubToken()?'saved (encrypted)':'NOT saved yet — user must add it once in Self-Upgrade';}catch(e){}
+  return '\nLIVE APP STATUS (truth, use this for update questions): Installed version verified by Android: '+installed+'. Latest development entry: '+latest+'. Development entries are NOT installed unless status is Installed & Verified. Approval: '+approval+'. Update progress: '+(state?(state.step+' — '+state.msg+' (at '+state.at+')'):'no update is running')+'. GitHub token: '+token+'.';
+}
 function send(){
-  const t=inp.value.trim();if(!t)return;
+  const t=inp.value.trim();if(!t&&!attachment)return;
   inp.value='';
-  if(handleVoiceCommand(t))return;
+  if(t&&!attachment&&handleVoiceCommand(t))return;
   if(!Android.hasKey()){add('me',t);window.onKeyProblem('Please add your Nara API key first, then send your message.');return;}
-  lastUserText=t;add('me',t);history.push({role:'user',content:t});saveHist();
+  lastUserText=t;
+  const att=attachment;attachment=null;renderAttach();
+  const shown=(t||'(attachment)')+(att?'\n📎 '+att.name+' ('+fmtSize(att.size)+')':'');
+  const meEl=add('me',shown);
+  if(att&&att.dataUrl){const img=document.createElement('img');img.src=att.dataUrl;img.style.cssText='display:block;max-width:220px;max-height:220px;border-radius:12px;margin-top:8px';meEl.appendChild(img);}
+  let sendContent=t||'Please look at this attachment and reply.';
+  if(att&&att.textContent)sendContent+='\n\nAttached file '+att.name+' ('+fmtSize(att.size)+') content:\n'+att.textContent;
+  if(att&&att.note)sendContent+='\n\nAttached file: '+att.name+', '+att.mime+', '+fmtSize(att.size)+'. '+att.note+' Tell the user clearly if you cannot read this file.';
+  if(att&&att.dataUrl)sendContent=[{type:'text',text:sendContent+'\n(Attached image: '+att.name+', '+fmtSize(att.size)+'. If you cannot see the image, say clearly that the model could not read it.)'},{type:'image_url',image_url:{url:att.dataUrl}}];
+  history.push({role:'user',content:shown});saveHist();
+  window._sendContent=sendContent;
   add('ai','…thinking').id='wait';
   const lang=localStorage.getItem('aiLang')||localStorage.getItem('replyLang')||'auto';
   const len=localStorage.getItem('replyLen')||'short';
   const detected=/[\u0900-\u097F]/.test(t)?'natural Hindi in Devanagari script':/\b(kya|hai|hain|nahi|karo|kaise|acha|mujhe|mera|meri|batao|chahiye|bolo|kr|kro)\b/i.test(t)?'natural Hinglish (Hindi+English in Roman script)':'natural English';
   const langText=lang==='hinglish'?'natural Hinglish (Hindi+English in Roman script)':lang==='hindi'?'natural Hindi in Devanagari script':lang==='english'?'natural English':detected;
   const extra='\nAI Language Preference: reply in '+langText+'. Apply this to text, explanations and spoken replies, except RedBlueBulletin publishable content which stays USA English. Reply '+(len==='long'?'in detail':'short and clear')+'.';
-  const ctxN=parseInt(localStorage.getItem('contextTurns')||'12');const payload=localStorage.getItem('localMemory')==='off'?history.slice(-1):history.slice(-Math.max(2,Math.min(20,ctxN||12)));Android.sendPrompt(SYSTEM.split('RedBlue AI').join(aiName())+extra,JSON.stringify(payload));
+  const ctxN=parseInt(localStorage.getItem('contextTurns')||'12');let payload=localStorage.getItem('localMemory')==='off'?history.slice(-1):history.slice(-Math.max(2,Math.min(20,ctxN||12)));
+  payload=payload.slice();payload[payload.length-1]={role:'user',content:window._sendContent};
+  Android.sendPrompt(SYSTEM.split('RedBlue AI').join(aiName())+extra+liveAppContext(),JSON.stringify(payload));
 }
 window.onReply=function(text){
   const w=document.getElementById('wait');if(w)w.remove();
@@ -341,7 +385,7 @@ function saveKeyNow(){
 }
 function aiName(){return localStorage.getItem('aiName')||'RedBlue AI';}
 function applyAiName(){const n=aiName();const t=document.getElementById('aiTitle');if(t)t.textContent=n;
-  const logo=document.getElementById('aiLogo');if(logo)logo.textContent=n.split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase()||'RB';
+  const logo=document.getElementById('aiLogo');if(logo)logo.alt=n+' logo';
   document.title=n;}
 function saveAiName(){const v=document.getElementById('aiNameInp').value.trim();if(!v)return;
   localStorage.setItem('aiName',v.slice(0,30));applyAiName();add('ai','My name is now '+aiName()+'.');closePanel();}
@@ -440,7 +484,7 @@ fileshare:['Video / File Share',`<div class="card"><b>🎬 Share Video / File to
 <button onclick="setReminder()">Set Reminder</button>
 <p><small><b>Honest permission truth:</b> True background auto-posting / auto-reply to Facebook, Instagram, YouTube, Threads or X is NOT possible from this app without each platform's official API permission (app review + token). Unofficial automation can get the account banned. So sharing opens the app with video/file + caption ready and you tap Post. Notification permission is needed only for reminders.</small></p></div>`],
 selfupgrade:['Self-Upgrade',`<div class="card"><b>🔄 Self-Upgrade — AI Development</b>
-<p><small>Current version: <b>v3.3</b>. Give a development instruction by voice or text. Nara analyzes this app, lists the code changes and writes the updated code. <b>Nothing is applied without your approval</b> and the current working version is never overwritten.</small></p>
+<p><small>Current version: <b>v3.4</b>. Give a development instruction by voice or text. Nara analyzes this app, lists the code changes and writes the updated code. <b>Nothing is applied without your approval</b> and the current working version is never overwritten.</small></p>
 <textarea id="devDesc" rows="3" placeholder="Example: Add a new settings page / Improve your voice quality / Fix the current bug…" style="width:100%;padding:12px;border-radius:12px;border:1px solid #2A3D5E;background:#0B1220;color:#fff;font-size:16px"></textarea>
 <br><button onclick="devVoice()">🎤 Speak Instruction</button>
 <button onclick="devGenerate('plan')">🔍 Analyze & Plan</button>
@@ -463,6 +507,11 @@ selfupgrade:['Self-Upgrade',`<div class="card"><b>🔄 Self-Upgrade — AI Devel
 <div class="card"><b>🚀 Automatic Build &amp; Install (One Approval)</b>
 <p><small>Tap <b>Approve</b> once and everything starts automatically — no Build or Download button to press: approval recognized → backup → build package saved → cloud build → progress notifications → build-error fix by Nara + one retry → APK download → Android installation screen → data preserved → installed version verified. Android's own install confirmation is always respected; silent install is never attempted.</small></p>
 <p><small><b>Honest cloud-build limit:</b> compiling/signing needs a cloud build server (Android SDK/Gradle). If you have one, paste its URL below once; it must accept a POST of the upgrade package and return JSON like {"status":"done","apkUrl":"https://…/RedBlueAI.apk"} (or {"status":"building","statusUrl":"…"} to poll, or {"error":"…"} for the automatic Nara fix + retry). Or paste a direct APK download URL. If neither is set, approval still auto-backs-up and auto-saves the package to Downloads, then reports the exact missing step.</small></p>
+<p><small><b>GitHub automatic update:</b> paste your GitHub token once below. It is encrypted with Android Keystore on this phone and never shown in chat, logs, backup or upgrade package. After that, Approve commits the code, builds on GitHub, downloads the APK and opens Android install automatically — you never edit GitHub code manually.</small></p>
+<input type="password" id="githubToken" placeholder="GitHub token (saved once, encrypted)" autocomplete="off" style="width:100%;padding:12px;border-radius:12px;border:1px solid #2A3D5E;background:#0B1220;color:#fff;font-size:15px;margin:6px 0">
+<button class="alt" onclick="saveGithubToken()">🔐 Save GitHub Token Once</button>
+<button class="alt" onclick="clearGithubToken()">Remove Token</button>
+<p><small id="githubTokenInfo"></small></p>
 <input type="url" id="buildServerUrl" placeholder="Cloud build server URL (optional, https://…)" style="width:100%;padding:12px;border-radius:12px;border:1px solid #2A3D5E;background:#0B1220;color:#fff;font-size:15px;margin:6px 0">
 <input type="url" id="apkDownloadUrl" placeholder="Direct APK download URL (optional, https://…apk)" style="width:100%;padding:12px;border-radius:12px;border:1px solid #2A3D5E;background:#0B1220;color:#fff;font-size:15px;margin:6px 0">
 <button class="alt" onclick="saveBuildUrls()">💾 Save Build URLs</button>
@@ -470,7 +519,7 @@ selfupgrade:['Self-Upgrade',`<div class="card"><b>🔄 Self-Upgrade — AI Devel
 <div id="updateProgress"></div></div>
 <div class="card"><b>🕘 Version History</b><div id="devHistory"></div>
 <button class="alt" onclick="devClearHistory()">Clear History</button></div>`],
-about:['About',`<div class="card"><b>RedBlue AI</b><p>Version 3.2 (English UI)<br><small>Redblue's personal assistant, connected to Nara through your API key in this app. Instruct Nara coding in the Builder, share/post with one tap, male/female voice in Voice settings, and Self-Upgrade development with approval, backup and version history. The Muse limit does not apply; Nara's own limit does.</small></p></div>`]
+about:['About',`<div class="card"><b>RedBlue AI</b><p>Version 3.4 (English UI)<br><small>Redblue's personal assistant, connected to Nara through your API key in this app. Instruct Nara coding in the Builder, share/post with one tap, male/female voice in Voice settings, and Self-Upgrade development with approval, backup and version history. The Muse limit does not apply; Nara's own limit does.</small></p></div>`]
 };
 function showPanel(name){closeDrawer();const [t,html]=PANELS[name];document.getElementById('ptitle').textContent=t;document.getElementById('pbody').innerHTML=html;document.getElementById('panel').style.display='flex';
  const ni=document.getElementById('aiNameInp');if(ni)ni.value=aiName();const ks=document.getElementById('ks2');if(ks)ks.textContent=Android.hasKey()?'Key saved ✓':'No key saved ✗';
@@ -625,14 +674,15 @@ window.onBuilderReply=function(text){
 let pendingDev=null, devVoiceCapture=false;
 function devHist(){try{return JSON.parse(localStorage.getItem('devHistory')||'[]')}catch(e){return[]}}
 function devSaveHist(h){try{localStorage.setItem('devHistory',JSON.stringify(h.slice(0,20)))}catch(e){}}
-function installedVer(){try{return Android.appVersion()}catch(e){return 'v3.3'}}
-function nextDevVersion(){const m=String(installedVer()).match(/(\d+)\.(\d+)/);if(!m)return 'v3.4 (development — NOT installed)';return 'v'+m[1]+'.'+(parseInt(m[2],10)+1)+' (development — NOT installed)';}
+function installedVer(){try{return Android.appVersion()}catch(e){return 'v3.4'}}
+function nextDevVersion(){const m=String(installedVer()).match(/(\d+)\.(\d+)/);if(!m)return 'v3.5 (development — NOT installed)';return 'v'+m[1]+'.'+(parseInt(m[2],10)+1)+' (development — NOT installed)';}
 function devExample(t){const d=document.getElementById('devDesc');if(d)d.value=t;}
 function devVoice(){devVoiceCapture=true;add('ai','Speak your development instruction…');closePanel();
   Android.startListening((localStorage.getItem('aiLang')||'auto')+(localStorage.getItem('offlineVoice')==='on'?':offline':''));}
 function renderDev(){
   const bs=document.getElementById('buildServerUrl');if(bs)bs.value=localStorage.getItem('buildServerUrl')||'';
   const au=document.getElementById('apkDownloadUrl');if(au)au.value=localStorage.getItem('apkDownloadUrl')||'';
+  const gt=document.getElementById('githubTokenInfo');if(gt){try{gt.textContent=Android.githubTokenInfo();}catch(e){gt.textContent='';}}
   const iv=document.getElementById('installedVer');if(iv)iv.textContent='Installed version (verified by Android): '+Android.appVersion();
   const up=document.getElementById('updateProgress');const lp=localStorage.getItem('updateProgressLog');
   if(up&&lp)up.innerHTML=lp;
@@ -643,36 +693,83 @@ function renderDev(){
   box.innerHTML=h.length?h.map(x=>{const installed=x.status==='Installed & Verified';const label=installed?'Installed':'Development — NOT installed';return '<div class="card"><b>'+x.version+'</b> <span class="badge info">'+label+'</span> <span class="badge info">'+x.status+'</span><p><small>'+x.date+'</small><br>'+String(x.instruction).replace(/</g,'&lt;')+(installed?'':'<br><small>Installed version is still '+installedVer()+'. This entry is not installed until Android shows a new version.</small>')+'</p></div>'}).join('')
     :'<p><small>No development versions yet. Current stable: '+installedVer()+'.</small></p>';
 }
-function devGenerate(mode){
+async function devGenerate(mode){
   const desc=(document.getElementById('devDesc').value||'').trim();
   const out=document.getElementById('devOut');
   if(!desc){out.innerHTML='<p><small>Please write or speak a development instruction first.</small></p>';return;}
   if(!Android.hasKey()){out.innerHTML='<p><small>Please add your Nara API key first.</small></p>';setKey();return;}
   const nextVer=nextDevVersion();
-  pendingDev={instruction:desc,mode:mode,version:nextVer,date:new Date().toLocaleString(),status:'Pending Approval',result:''};
+  pendingDev={instruction:desc,mode:mode,version:nextVer,date:new Date().toLocaleString(),status:'Pending Approval',result:'',files:null,fixTried:false};
+  try{localStorage.setItem('updateState',JSON.stringify({step:'preparing',msg:'Nara is preparing the change list for '+nextVer+'; approval button not ready yet',at:new Date().toLocaleString()}));}catch(e){}
   out.innerHTML='<p>…Nara is analyzing this app and preparing '+(mode==='plan'?'the plan':'code changes')+', please wait</p>';
-  const system='You are Nara coding, instructed by the RedBlue AI app through the user API key, for SELF-UPGRADE of this exact app. Never refuse and never say you cannot talk to Nara or build an app. App architecture: Android, min API 28, single Kotlin MainActivity (WebView + JavascriptInterface bridge named Android), UI in assets/index.html (English UI, panels: Settings, Voice, AI Language, Dashboard, Privacy, Social, Schedule, Rules, Security, Permissions, Search, Code/Project Builder, Video/File Share, Self-Upgrade, About), no external libraries, Nara API via router.bynara.id, API key in Android Keystore (never expose it), fingerprint lock, male/female device TTS voices, share intents for social posting. Current stable version '+installedVer()+' must not be overwritten; prepare a separate development version. Only modify this app. '
+  let currentCode='';
+  if(mode==='code'){
+    try{
+      out.innerHTML='<p>…Reading current app code from GitHub, then Nara will write the full updated files…</p>';
+      const base='https://raw.githubusercontent.com/srkr093-byte/redblue-ai/main/';
+      const idx=await (await fetch(base+'app/src/main/assets/index.html')).text();
+      currentCode='\n\nCURRENT FILE app/src/main/assets/index.html:\n'+idx;
+      if(/native|kotlin|fingerprint|voice engine|notification|permission|download|install|token/i.test(desc)){
+        const kt=await (await fetch(base+'app/src/main/java/com/redblue/ai/MainActivity.kt')).text();
+        currentCode+='\n\nCURRENT FILE app/src/main/java/com/redblue/ai/MainActivity.kt:\n'+kt;
+      }
+    }catch(e){out.innerHTML='<p><small>Could not read current code from GitHub: '+e.message+'. Check internet and try again. Nothing was changed.</small></p>';return;}
+  }
+  const system='You are Nara coding, instructed by the RedBlue AI app through the user API key, for SELF-UPGRADE of this exact app. Never refuse. English UI only. Preserve all existing features. Only modify this app. Current installed version '+installedVer()+'. '
     +(mode==='plan'
-      ?'Return: 1) Analysis of the current app for this instruction, 2) Bugs/performance issues found, 3) Exact list of code changes (file + what changes), 4) New features/settings to add, 5) Risks and tests to run. Do not write full code yet.'
-      :'Return: 1) Short summary, 2) Exact list of code changes, 3) COMPLETE updated code for every changed file in code blocks with filenames (no placeholders, no TODO), 4) Build steps (Android SDK/Gradle on computer/Android Studio or Muse), 5) Tests to run, 6) Rollback note. Never claim an APK was built or installed; user approval is required before applying and before installing.');
-  Android.sendBuilderPrompt(system,'Development instruction from the owner: '+desc);
+      ?'Return: 1) Analysis, 2) Exact list of code changes (file + what changes), 3) Risks and tests. Do not write full code yet.'
+      :'Return ONLY valid JSON, no markdown, no code fences, exactly this schema: {"summary":"short summary","changes":["change 1","change 2"],"files":[{"path":"app/src/main/assets/index.html","content":"COMPLETE full updated file content"}]}. Allowed paths only: app/src/main/assets/index.html and, only if truly needed, app/src/main/java/com/redblue/ai/MainActivity.kt. Content must be the complete file, no placeholders, no TODO, no truncation. Do not change version numbers; the app bumps version itself. Never include any API key or token.');
+  Android.sendBuilderPrompt(system,'Development instruction from the owner: '+desc+currentCode);
+}
+function parseDevJson(text){
+  let t=String(text||'').trim().replace(/^```(?:json)?/i,'').replace(/```$/,'').trim();
+  const a=t.indexOf('{'),b=t.lastIndexOf('}');if(a<0||b<=a)throw new Error('No JSON object found');
+  const j=JSON.parse(t.slice(a,b+1));
+  if(!j.summary||!Array.isArray(j.changes)||!Array.isArray(j.files)||!j.files.length)throw new Error('JSON missing summary/changes/files');
+  const allowed=['app/src/main/assets/index.html','app/src/main/java/com/redblue/ai/MainActivity.kt'];
+  j.files.forEach(f=>{
+    if(!allowed.includes(f.path))throw new Error('Unexpected file path: '+f.path);
+    if(typeof f.content!=='string'||f.content.length<500)throw new Error('Incomplete content for '+f.path);
+    if(f.path.endsWith('index.html')&&(!f.content.includes('RedBlue AI')||!f.content.includes('Self-Upgrade')))throw new Error('index.html content looks incomplete');
+    if(f.path.endsWith('MainActivity.kt')&&!f.content.includes('class MainActivity'))throw new Error('MainActivity.kt content looks incomplete');
+  });
+  return j;
 }
 function devResult(text){
   const out=document.getElementById('devOut');if(!out||!pendingDev)return;
-  pendingDev.result=text;
-  const h=devHist();h.unshift(pendingDev);devSaveHist(h);
+  if(pendingDev.mode==='code'){
+    let j;
+    try{j=parseDevJson(text);}
+    catch(e){
+      if(!pendingDev.fixTried){
+        pendingDev.fixTried=true;
+        out.innerHTML='<p>…Nara output was not valid JSON ('+e.message+'). Asking Nara once to fix it…</p>';
+        Android.sendBuilderPrompt('You are Nara coding. Return ONLY valid JSON, no markdown: {"summary":"...","changes":["..."],"files":[{"path":"app/src/main/assets/index.html","content":"COMPLETE full file"}]}. Allowed paths: app/src/main/assets/index.html, app/src/main/java/com/redblue/ai/MainActivity.kt. Complete content, no placeholders.',
+          'Your previous output was invalid: '+e.message+'. Fix it and return the complete valid JSON for this instruction: '+pendingDev.instruction+'\n\nPrevious output:\n'+String(text).slice(0,120000));
+        return;
+      }
+      out.innerHTML='<p><small>❌ Nara output is still invalid after one fix attempt: '+e.message+'. Stopped safely — nothing was changed and the current version is untouched.</small></p>';
+      add('ai','Self-upgrade stopped: Nara returned invalid code data twice ('+e.message+'). Nothing was changed.');
+      pendingDev=null;return;
+    }
+    pendingDev.files=j.files;
+    pendingDev.result=j.summary+'\n\nChanges:\n- '+j.changes.join('\n- ')+'\n\nFiles: '+j.files.map(f=>f.path).join(', ');
+    try{localStorage.setItem('pendingDevFiles',JSON.stringify(j.files));}catch(e){}
+  }else pendingDev.result=text;
+  const h=devHist();const rec=Object.assign({},pendingDev);delete rec.files;h.unshift(rec);devSaveHist(h);
   out.innerHTML='';
   const head=document.createElement('p');
-  head.innerHTML='<b>'+pendingDev.version+'</b> — change list ready. <b>Your approval is required</b> before applying. Current '+installedVer()+' stays untouched.';
+  head.innerHTML='<b>'+pendingDev.version+'</b> — change list ready. <b>Your approval is required</b> before applying. Current '+installedVer()+' stays untouched until the new APK installs.';
   out.appendChild(head);
   const pre=document.createElement('pre');
   pre.style.cssText='white-space:pre-wrap;background:#0B1220;border:1px solid #22355A;border-radius:12px;padding:12px;font-size:13px;overflow-x:auto';
-  pre.textContent=text;out.appendChild(pre);
+  pre.textContent=pendingDev.result;out.appendChild(pre);
   const row=document.createElement('div');row.className='speakrow';
   const ap=document.createElement('button');ap.textContent='✅ Approve Changes';ap.onclick=()=>devApprove(true);
   const rj=document.createElement('button');rj.className='stop';rj.textContent='✖ Reject';rj.onclick=()=>devApprove(false);
-  const cp=document.createElement('button');cp.className='copy';cp.textContent='📋 Copy';cp.onclick=()=>copyReply(text,cp);
+  const cp=document.createElement('button');cp.className='copy';cp.textContent='📋 Copy';cp.onclick=()=>copyReply(pendingDev.result,cp);
   row.appendChild(ap);row.appendChild(rj);row.appendChild(cp);out.appendChild(row);
+  try{localStorage.setItem('updateState',JSON.stringify({step:'approval-pending',msg:'Change list ready for '+pendingDev.version+'; Approve Changes button is in Menu > Self-Upgrade',at:new Date().toLocaleString()}));}catch(e){}
   renderDev();
   add('ai','Self-upgrade '+pendingDev.version+' is ready in the Self-Upgrade panel. Review the change list and tap Approve or Reject.');
 }
@@ -690,7 +787,7 @@ function updStep(msg,state){
   const icon=state==='ok'?'✅':state==='fail'?'❌':state==='wait'?'⏳':'▶️';
   updLog.push(icon+' '+msg);
   const html='<p><b>🚀 Automatic update progress</b></p>'+updLog.map(x=>'<p><small>'+String(x).replace(/</g,'&lt;')+'</small></p>').join('');
-  try{localStorage.setItem('updateProgressLog',html);}catch(e){}
+  try{localStorage.setItem('updateProgressLog',html);localStorage.setItem('updateState',JSON.stringify({step:state,msg:msg,at:new Date().toLocaleString()}));}catch(e){}
   const up=document.getElementById('updateProgress');if(up)up.innerHTML=html;
   try{Android.notifyProgress('RedBlue AI update',msg);}catch(e){}
 }
@@ -700,6 +797,14 @@ function saveBuildUrls(){
   localStorage.setItem('buildServerUrl',bs);localStorage.setItem('apkDownloadUrl',au);
   add('ai','Build URLs saved. Next approval will use them automatically.');
 }
+function saveGithubToken(){
+  const inp=document.getElementById('githubToken');const v=(inp.value||'').trim();
+  if(!v){add('ai','Paste your GitHub token once, then tap Save GitHub Token Once.');return;}
+  const r=Android.saveGithubToken(v);inp.value='';
+  if(r==='OK'){add('ai','✅ GitHub token saved once (encrypted on this phone). Future approvals are fully automatic — no manual GitHub code editing.');renderDev();}
+  else add('ai','❌ '+r);
+}
+function clearGithubToken(){Android.clearGithubToken();add('ai','GitHub token removed from this phone.');renderDev();}
 function silentBackup(){
   const keys=['aiName','aiLang','replyLang','replyLen','fontSize','autoSpeak','voiceGender','voiceStyle','expressiveness','convMode','offlineVoice','localMemory','contextTurns','buildType','devHistory','buildServerUrl','apkDownloadUrl'];
   const snap={version:installedVer(),date:new Date().toLocaleString(),settings:{}};
@@ -716,6 +821,23 @@ async function autoUpdateWorkflow(x){
   try{const r=Android.saveTextFile('redblue-self-upgrade.txt',pkg);
     updStep('3/7 Build package prepared and saved automatically ('+r+').','ok');}
   catch(e){updStep('3/7 Build package save failed: '+e.message,'fail');}
+  let files=null;
+  try{files=(pendingDev&&pendingDev.files)||JSON.parse(localStorage.getItem('pendingDevFiles')||'null');}catch(e){}
+  if(files&&files.length){
+    let hasTok=false;try{hasTok=Android.hasGithubToken();}catch(e){}
+    if(!hasTok){
+      updStep('4/7 GitHub token needed once: paste it in Self-Upgrade and tap Save GitHub Token Once. You never need to edit GitHub code manually — after saving the token, tap Approve again and everything runs automatically.','fail');
+      add('ai','One-time step: add your GitHub token in Self-Upgrade (encrypted on this phone). No manual code editing. Then approve again.');
+      return;
+    }
+    const m=String(Android.appVersion()).match(/v(\d+)\.(\d+)\s*\((\d+)\)/);
+    const newName=m?m[1]+'.'+(parseInt(m[2],10)+1):'3.5';
+    const newCode=m?parseInt(m[3],10)+1:24;
+    window._ghX=x;
+    updStep('4/7 Committing approved code to GitHub and starting the cloud build automatically (new version v'+newName+')…','wait');
+    Android.githubCommitAndBuild(JSON.stringify(files),newName,newCode,'RedBlueAI self-upgrade v'+newName+': '+x.instruction.slice(0,80));
+    return;
+  }
   const server=(localStorage.getItem('buildServerUrl')||'').trim();
   const direct=(localStorage.getItem('apkDownloadUrl')||'').trim();
   if(server){await cloudBuild(server,pkg,x);}
@@ -726,6 +848,17 @@ async function autoUpdateWorkflow(x){
     add('ai','Automatic update paused at cloud build: no build server/APK URL configured yet. Backup and package are saved automatically. Add the URL once in Self-Upgrade and future approvals are fully automatic.');
   }
 }
+window.onGithubBuild=function(status,msg){
+  if(status==='progress'){updStep('4/7 '+msg,'wait');}
+  else if(status==='success'){
+    updStep('4/7 '+msg,'ok');
+    try{localStorage.removeItem('pendingDevFiles');}catch(e){}
+    startApkDownload('https://github.com/srkr093-byte/redblue-ai/releases/latest/download/RedBlueAI.apk',window._ghX||pendingDev||{version:nextDevVersion()});
+  }else{
+    updStep('4/7 '+msg,'fail');
+    add('ai','❌ '+msg);
+  }
+};
 async function cloudBuild(server,pkg,x){
   updAttempt++;
   updStep('4/7 Cloud build started (attempt '+updAttempt+') — sending approved package to build server…','wait');
