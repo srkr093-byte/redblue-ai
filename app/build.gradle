@@ -9,8 +9,8 @@ android {
         applicationId "com.redblue.ai"
         minSdk 28
         targetSdk 34
-        versionCode 31
-        versionName "4.5"
+        versionCode 32
+        versionName "4.6"
     }
     buildTypes { release { minifyEnabled false } }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
