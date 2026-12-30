@@ -80,14 +80,15 @@ document.addEventListener('DOMContentLoaded',function(){var inp=document.querySe
 </script></head><body>
 <div id="lock"><h2>🔐 RedBlue AI</h2><p>Unlock with fingerprint</p>
 <button onclick="Android.unlock()">Unlock</button></div>
-<header><button class="alt icon" onclick="openDrawer()" aria-label="Menu">☰</button>
-<div style="display:flex;align-items:center;gap:9px;flex:1;min-width:0">
+<header><button id="btnMenu" class="alt icon" onclick="openDrawer()" aria-label="Menu" style="flex:none">☰</button>
+<div style="display:flex;align-items:center;justify-content:center;gap:9px;flex:1;min-width:0">
 <img id="aiLogo" src="redblue-logo.png" alt="RedBlue logo" style="width:44px;height:44px;border-radius:50%;flex:none;object-fit:cover">
-<b id="aiTitle" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><span>Red</span>Blue AI</b>
-<small style="background:#15803D;padding:2px 7px;border-radius:10px;flex:none">v4.5 EN</small></div>
-<button class="alt" onclick="newChat()" title="New chat" style="flex:none">➕ New</button>
-<button id="mutebtn" onclick="toggleAutoSpeak()" title="Auto-speak on/off" style="flex:none">🔇 Muted</button></header>
-<div id="topsearch" style="display:flex;gap:8px;padding:10px 12px;background:#101B30;border-bottom:1px solid #1E2E4D">
+<b id="aiTitle" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><span>Red</span>Blue AI</b></div>
+<div style="display:flex;align-items:center;gap:8px;flex:none">
+<button id="btnSearch" class="alt icon" onclick="btnSearchTap()" title="Search" aria-label="Search" style="flex:none">🔍</button>
+<button id="btnNewChat" class="alt" onclick="newChat()" title="New chat" style="flex:none">➕ New</button>
+<button id="mutebtn" onclick="toggleAutoSpeak()" title="Auto-speak on/off" style="flex:none">🔇 Muted</button></div></header>
+<div id="topsearch" style="display:none;gap:8px;padding:10px 12px;background:#101B30;border-bottom:1px solid #1E2E4D">
 <input type="text" id="topSearchInp" placeholder="🔎 Search web / news…" style="flex:1;padding:14px 16px;border-radius:14px;border:1px solid #2A3D5E;background:#0B1220;color:#fff;font-size:17px;outline:none">
 <button id="topSearchBtn" onclick="topSearch()" style="padding:14px 24px;font-size:17px;border-radius:14px;flex:none">🔎 Search</button></div>
 <div id="scrim" onclick="closeDrawer()"></div>
@@ -149,6 +150,7 @@ init();setInterval(apply,700);
 <button class="icon" onclick="send()" aria-label="Send">➤</button></div>
 <div id="attachBar" style="display:none;padding:8px 12px;background:#101B30;border-top:1px solid #1E2E4D;align-items:center;gap:10px"></div>
 <script>
+function btnSearchTap(){var t=document.getElementById('topsearch'),s=document.getElementById('historySearch');if(t){t.style.display=(t.style.display==='none')?'flex':'none'}openDrawer();try{if(s){setTimeout(function(){s.focus()},320)}}catch(e){}}
 var toolsMode=false;
 function setToolsUI(on){var b=document.getElementById('toolsBtn'),i=document.getElementById('inp');if(b){if(on){b.classList.add('on')}else{b.classList.remove('on')}b.title=on?'Tools mode ON — your message becomes a Nara MASTER TOOL prompt. Tap again to turn off.':'Tools mode: convert your message into a Nara Master Tool prompt'}if(i)i.placeholder=on?'Tools mode: describe the tool — Nara Master Tool will build it...':'Type or speak your message...'}
 function toggleToolsMode(){toolsMode=!toolsMode;setToolsUI(toolsMode);var c=document.getElementById('chat');if(!c)return;var n=document.createElement('div');n.className='msg ai';n.textContent=toolsMode?'🛠️ Tools mode ON. Your next message goes to Nara MASTER TOOL — it converts your prompt into a working tool and reports every update right here in chat; any file it makes also arrives in this chat with Copy, Share and Save File buttons. Tap 🛠️ Tools again to turn it off.':'🛠️ Tools mode OFF — normal chat restored.';c.appendChild(n);c.scrollTop=c.scrollHeight}
