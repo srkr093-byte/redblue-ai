@@ -85,8 +85,6 @@ document.addEventListener('DOMContentLoaded',function(){var inp=document.querySe
 <img id="aiLogo" src="redblue-logo.png" alt="RedBlue logo" style="width:44px;height:44px;border-radius:50%;flex:none;object-fit:cover">
 <b id="aiTitle" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><span>Red</span>Blue AI</b></div>
 <div style="display:flex;align-items:center;gap:8px;flex:none">
-<button id="btnSearch" class="alt icon" onclick="btnSearchTap()" title="Search" aria-label="Search" style="flex:none">🔍</button>
-<button id="btnNewChat" class="alt" onclick="newChat()" title="New chat" style="flex:none">➕ New</button>
 <button id="mutebtn" onclick="toggleAutoSpeak()" title="Auto-speak on/off" style="flex:none">🔇 Muted</button></div></header>
 <div id="topsearch" style="display:none;gap:8px;padding:10px 12px;background:#101B30;border-bottom:1px solid #1E2E4D">
 <input type="text" id="topSearchInp" placeholder="🔎 Search web / news…" style="flex:1;padding:14px 16px;border-radius:14px;border:1px solid #2A3D5E;background:#0B1220;color:#fff;font-size:17px;outline:none">
@@ -99,8 +97,7 @@ document.addEventListener('DOMContentLoaded',function(){var inp=document.querySe
 <button onclick="closeHistory()" style="padding:9px 12px;background:#E11D48;font-size:13px;flex:none">✕</button>
 </div>
 <div id="historyList" style="flex:1;overflow-y:auto"></div>
-<div id="histMoreHint">Showing latest 5 chats · tap View All for full history</div>
-<button onclick="showFullHistory()" style="padding:12px;background:#182740;border-top:1px solid #1E2E4D;text-align:center;font-size:15px">📂 View All</button>
+<div id="histMoreHint">Showing latest 5 chats</div>
 <script>
 (function(){
 var LIM=5,ALL=false;
