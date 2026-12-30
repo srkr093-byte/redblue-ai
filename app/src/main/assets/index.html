@@ -211,8 +211,7 @@ function normalizeCmd(t){
   let s=' '+t.trim().toLowerCase()+' ';
   const dev={'फेसबुक':'facebook','इंस्टाग्राम':'instagram','इन्स्टाग्राम':'instagram','यूट्यूब':'youtube','थ्रेड्स':'threads','ट्विटर':'twitter','व्हाट्सएप':'whatsapp','वाट्सएप':'whatsapp','टेलीग्राम':'telegram','सेटिंग्स':'settings','सेटिंग':'settings','खोलो':'open','खोल':'open','चालू करो':'open','शेयर करो':'share','शेयर':'share','पर':'on','में':'in','करो':'','कर दो':'','कृपया':'','please':''};
   Object.keys(dev).forEach(k=>{s=s.split(k).join(' '+dev[k]+' ');});
-  s=s.replace(/[.!?,;:'"]/g,' ').replace(/\b(kholo|khol do|khol|chalu karo|open karo|launch karo|start karo)\b/g,'open')
-     .replace(/\b(share karo|share kar do|bhejo|bhej do)\b/g,'share')
+  s=s.replace(/[.!?,;:'"]/g,' ').replace(/\b(kholo|khol do|khol|chalu karo|open karo|launch karo|start karo|share karo|share kar do|bhejo|bhej do)\b/g,function(m){return m.includes('share')?'share':'open'})
      .replace(/\b(par|pe|mein|me)\b/g,'on').replace(/\s+/g,' ').trim();
   return s;
 }
@@ -247,7 +246,7 @@ function openBuilderFor(orig){
   add('me',orig);
   add('ai','Yes — I am connected to Nara through your API key in this app, so I can get coding done by Nara. Opening Code / Project Builder: describe the app there and tap Generate Code, or tell me the idea here and I will write the complete code.');
   showPanel('builder');
-  const rest=normalizeCmd(orig).replace(/\b(nara|nora|ai|se|coding|code|apk|app|application|project|banao|banana|bana|do|karwao|karvao|karao|karo|likho|please|chahiye|mujhe|ek)\b/g,' ').replace(/\s+/g,' ').trim();
+  const rest=normalizeCmd(orig).replace(/\b(nara|nora|ai|se|coding|code|apk|app|application|project|banao?|banana|do|karwa?o|kara?o|likho|please|chahiye|mujhe|ek)\b/g,' ').replace(/\s+/g,' ').trim();
   const d=document.getElementById('buildDesc');
   if(d&&rest.length>2)d.value=orig;
   return true;
@@ -260,7 +259,7 @@ function handleNaraCoding(t){
     add('ai','Yes, I am directly connected to Nara through your API key saved in this app. Every reply here comes from Nara, and I can instruct Nara for coding in Menu > Code / Project Builder.');
     return true;
   }
-  if(dev||/\b(nara|nora)\b[^.]*\b(coding|code)\b/.test(s)||/\bcoding\b[^.]*\b(karwao|karvao|karao|karo|kar do)\b/.test(s)||/\b(apk|app|application|project|code|coding)\b[^.]*\b(bana|banao|banana|banaye|build|make|create|likho|generate|karwao|karvao|karao)\b/.test(s)||/\b(build|make|create|generate)\b[^.]*\b(apk|app|application|project|code)\b/.test(s)){
+  if(dev||/\b(nara|nora)\b[^.]*\b(coding|code)\b/.test(s)||/\bcoding\b[^.]*\b(karwa?o|kar do)\b/.test(s)||/\b(apk|app|application|project|code|coding)\b[^.]*\b(bana|banao?|banana|banaye|build|make|create|likho|generate|karwa?o|kara?o)\b/.test(s)||/\b(build|make|create|generate)\b[^.]*\b(apk|app|application|project|code)\b/.test(s)){
     return openBuilderFor(t);
   }
   return false;
