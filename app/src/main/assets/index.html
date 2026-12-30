@@ -8,9 +8,17 @@ body{margin:0;font-family:Roboto,system-ui,sans-serif;background:#0B1220;color:#
 header{padding:10px 12px;background:#101B30;display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:1px solid #1E2E4D}
 header b{font-size:18px;letter-spacing:.3px}header span{color:#FF5A5A}
 #chat{flex:1;overflow-y:auto;padding:14px 12px}
-.msg{max-width:88%;padding:11px 13px;border-radius:16px;margin:8px 0;white-space:pre-wrap;line-height:1.5;box-shadow:0 2px 8px rgba(0,0,0,.25)}
+.msg{max-width:88%;padding:11px 13px;border-radius:16px;margin:8px 0;white-space:pre-wrap;line-height:1.5;box-shadow:0 2px 8px rgba(0,0,0,.25);animation:msgIn .22s ease}
+@keyframes msgIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 .me{background:linear-gradient(135deg,#2563EB,#1D4ED8);margin-left:auto;border-bottom-right-radius:5px}
 .ai{background:#182740;border-bottom-left-radius:5px}
+.typing{display:inline-flex;gap:5px;align-items:center}
+.typing i{width:8px;height:8px;border-radius:50%;background:#93A7C4;display:inline-block;animation:tp 1.2s infinite}
+.typing i:nth-child(2){animation-delay:.2s}
+.typing i:nth-child(3){animation-delay:.4s}
+@keyframes tp{0%,60%,100%{transform:translateY(0);opacity:.5}30%{transform:translateY(-5px);opacity:1}}
+#chat::-webkit-scrollbar{width:6px}
+#chat::-webkit-scrollbar-thumb{background:#22355A;border-radius:3px}
 .bar{display:flex;gap:8px;padding:10px;background:#101B30;border-top:1px solid #1E2E4D}
 input[type=text]{flex:1;padding:12px 14px;border-radius:24px;border:1px solid #2A3D5E;background:#0B1220;color:#fff;font-size:16px;outline:none}
 input[type=text]:focus{border-color:#3B82F6}
@@ -59,7 +67,17 @@ small{color:#93A7C4}
 .emptyHistory{text-align:center;padding:40px;color:#93A7C4}
 #histMoreHint{display:none;text-align:center;padding:10px;color:#93A7C4;font-size:13px}
 .mi span{font-size:18px;width:26px;display:inline-block;text-align:center;flex:none}
-</style></head><body>
+</style><script>
+(function(){
+var NARA_URL='https://api.openai.com/v1/chat/completions',NARA_MODEL='gpt-4o-mini';
+function getKey(){try{var a=window.Android&&Android.getKey?Android.getKey():'';return a||localStorage.getItem('naraKey')||localStorage.getItem('apiKey')||localStorage.getItem('rbkey')||''}catch(e){return''}}
+function addMsg(cls,txt){var c=document.getElementById('chat'),d=document.createElement('div');d.className='msg '+cls;if(txt)d.textContent=txt;c.appendChild(d);c.scrollTop=c.scrollHeight;return d}
+function hist(){var o=[],n=document.querySelectorAll('#chat .msg'),i,t;for(i=0;i<n.length;i++){t=(n[i].textContent||'').trim();if(!t)continue;o.push({role:n[i].classList.contains('me')?'user':'assistant',content:t})}return o.slice(-20)}
+var busy=false;
+function ask(text){if(busy||!text)return;busy=true;addMsg('me',text);var t=addMsg('ai');t.innerHTML='<span class="typing"><i></i><i></i><i></i></span>';var key=getKey();if(!key){t.textContent='No Nara API key found. Open the menu and save your key to start chatting.';busy=false;return}fetch(NARA_URL,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify({model:NARA_MODEL,messages:[{role:'system',content:'You are Nara, the built-in AI of RedBlue AI. Reply directly, helpfully and concisely.'}].concat(hist())})}).then(function(r){return r.json()}).then(function(j){var out=(j&&j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content)||'(Nara returned no content)';t.textContent=out;busy=false;try{var m=document.getElementById('mutebtn');if(window.Android&&Android.speak&&m&&m.classList.contains('on'))Android.speak(out)}catch(e){}}).catch(function(err){t.textContent='Could not reach Nara: '+err.message;busy=false})}
+document.addEventListener('DOMContentLoaded',function(){var inp=document.querySelector('.bar input[type=text]');if(!inp)return;var bar=inp.closest('.bar'),btn=bar?bar.querySelector('button'):null;function go(){var v=inp.value.trim();if(!v||busy)return;inp.value='';ask(v)}document.addEventListener('keydown',function(e){if(e.key==='Enter'&&e.target===inp){e.preventDefault();e.stopPropagation();go()}},true);if(btn)document.addEventListener('click',function(e){if(e.target===btn||btn.contains(e.target)){e.preventDefault();e.stopPropagation();go()}},true);window.naraAsk=ask});
+})();
+</script></head><body>
 <div id="lock"><h2>🔐 RedBlue AI</h2><p>Unlock with fingerprint</p>
 <button onclick="Android.unlock()">Unlock</button></div>
 <header><button class="alt icon" onclick="openDrawer()" aria-label="Menu">☰</button>
