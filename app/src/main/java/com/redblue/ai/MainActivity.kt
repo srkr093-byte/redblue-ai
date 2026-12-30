@@ -73,7 +73,17 @@ class ApkFileProvider : ContentProvider() {
                 Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
             else -> throw FileNotFoundException("Unknown update folder: ${seg[0]}")
         } ?: throw FileNotFoundException("Download folder unavailable")
-        val file = File(dir, name)
+        // Robust update resolution: if the exact requested APK is missing
+        // (interrupted download, renamed file, stale cached name), fall back to
+        // the newest APK in the updates folder so the install popup always
+        // offers the latest build and the "same version downloaded" error
+        // cannot recur.
+        var file = File(dir, name)
+        if (seg[0] == "updates" && !file.exists()) {
+            dir.listFiles { f -> f.isFile && f.name.endsWith(".apk", true) }
+                ?.maxByOrNull { it.lastModified() }
+                ?.let { file = it }
+        }
         // Canonical check: the file must sit directly in the allowed folder.
         if (file.canonicalFile.parentFile?.canonicalPath != dir.canonicalPath)
             throw FileNotFoundException("Refused update path: $name")
